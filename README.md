@@ -87,7 +87,7 @@ cp .env.example .env
 | `DB_URL` | Full address for the API only, used instead of all `DB_*` values. The crawler and the matcher ignore it and still need `DB_PASSWORD` | No |
 | `PGADMIN_PASSWORD` | pgAdmin password | Only for pgAdmin |
 
-Use only letters, digits, `-`, `_` and `.` in `DB_PASSWORD` and `PGADMIN_PASSWORD`, and write them without quotes. Compose and the application can read any other character differently.
+Use only letters, digits, `-`, `_` and `.` in `DB_PASSWORD` and `PGADMIN_PASSWORD`, and write them without quotes. Compose and the application read some other characters differently, for example `$` and quotes.
 
 ### Database with Docker Compose
 
@@ -273,12 +273,36 @@ RestartSec=300
 WantedBy=multi-user.target
 ```
 
+## Testing
+
+With Docker, exactly as CI runs them (`.github/workflows/ci.yml`):
+
+```bash
+scripts/ci/python_tests.sh                 # unit, integration and crawler infrastructure tests
+scripts/ci/frontend_checks.sh              # ESLint, Vitest, TypeScript, production build
+scripts/ci/check_compose.sh                # both Compose files
+scripts/ci/secret_scan.sh origin/main..HEAD  # committed files and the commits of the branch
+```
+
+The first two work in two phases. The installation phase may use the package registries and runs no test. The test phase runs in containers that have no route to an external network.
+
+Without containers, `python -m pytest` and `npm run test:run` have only the guard inside the test process (`tests/support/network_guard.py`, `frontend/src/test/networkGuard.ts`). It stops every attempt to reach another host and fails the test, even when the code catches the error.
+
+Integration tests write to a database, so they accept only one whose name starts with `test_` or ends with `_test` and that `seed_test_database.py` has marked. They read `TEST_DB_*` from the shell, never `DB_*`, `DB_URL` or `.env`, and are skipped when it is not set:
+
+```bash
+export TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55432 TEST_DB_NAME=market_test TEST_DB_USER=tester TEST_DB_PASSWORD=dummy_local
+docker run -d --rm --name market-test-db -p 127.0.0.1:55432:5432 -e POSTGRES_USER=tester \
+    -e POSTGRES_PASSWORD="$TEST_DB_PASSWORD" -e POSTGRES_DB=market_test postgres:15-alpine
+until docker exec market-test-db pg_isready -q -h 127.0.0.1; do sleep 1; done
+python tests/support/seed_test_database.py && python -m pytest
+```
+
+`requirements.txt` names the dependencies; CI and the API image install the exact versions in `requirements.lock`. After a change, regenerate it: `uv pip compile requirements.txt --universal --python-version 3.12 --generate-hashes -o requirements.lock` (add `--upgrade` for newer versions).
+
 ## Development
 
 ```bash
-# Run tests
-python -m pytest tests/ -v
-
 # Run matcher
 python -m matcher.main
 
