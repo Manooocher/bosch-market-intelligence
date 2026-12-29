@@ -9,7 +9,7 @@ POSTGRES=postgres:15-alpine@sha256:9b8a3e9df409af98166c2faa940273f65a7a09fe4d563
 ID="market-tests-$$"
 WORK="$(mktemp -d)"
 export TEST_DB_PASSWORD="dummy_$RANDOM$RANDOM" CI=true
-trap 'docker rm -f "$ID-db"; docker network rm "$ID"; docker volume rm "$ID"; rm -rf "$WORK"' EXIT &>/dev/null
+trap '{ docker rm -f "$ID-db"; docker network rm "$ID"; docker volume rm "$ID"; rm -rf "$WORK"; } &>/dev/null || true' EXIT
 
 # A copy without ignored files: a developer's .env never enters a container.
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
