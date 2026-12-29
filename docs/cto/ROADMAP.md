@@ -1,59 +1,133 @@
 # Roadmap
 
-Phases run in order. A phase is finished when every exit criterion is true and verified. Change this file only with the owner's approval.
+**State: approved by the owner on 2026-12-29 (D-024, D-027).** Change this file only with the owner's approval. The previous version is in git at `a135d8c`.
 
-## Phase 0 — Hygiene
+A phase is finished when every criterion is true and verified by the CTO. A box is ticked only with evidence: the test or command, and the commit.
 
-Goal: every later change can be checked and undone.
+## Approved order of work
 
-- [ ] Proxy credentials rotated at the provider (owner). `.env.example` holds placeholders only.
-- [ ] Secret scan runs in CI.
-- [ ] CI runs on every push: Python tests, frontend lint + tests + build, Docker build.
-- [ ] `main` is protected: no merge without green CI.
-- [ ] `docker/Dockerfile.api` builds.
-- [ ] Alembic baseline matches the live schema; `create_all` no longer runs at startup.
-- [ ] Recorded source responses exist under `tests/fixtures/` (captured by the owner from a normal monitor run).
-- [ ] Crawler records bytes sent and received per request and per run.
-- [ ] A failed or missing monitor run raises an alert. Daily Postgres backup exists and a restore was tried once.
-- [ ] `README.md` describes the current system. Self-assessment report files are removed.
+1. **Security and production containment**: credential handling, environment configuration, production boundaries.
+2. **Reproducible, isolated CI** before any major code correction.
+3. **Data correctness** before any feature or wider scraping.
+4. **Controlled production recovery last**: proxy, crawler restart and production data collection, only after the steps above and approved procedures.
 
-## Phase 1 — Truthful for one client
+| Step | Content | Gate |
+|---|---|---|
+| Task A | Environment and database configuration | Own pull request |
+| Task B | CI and test isolation | Own pull request, CI green |
+| **STOP** | The owner confirms: CI green on `main`, `main` protected, Task C authorised | D-035 |
+| Task C | Risk 1 currency, Risk 2 identity, Risk 3 snapshots, Risk 4 missing data | One pull request per risk |
 
-Goal: what the current client sees is correct and correctly named.
+Phase 2 is research and needs no code, so it may run beside Phases 0 and 1. All other phases run in order.
 
-- [ ] "Margin" on catalog pages is renamed to price position in API, types and UI; "profitable / loss" removed there.
-- [ ] Money columns are named for their unit; store price is an integer.
-- [ ] Matcher links only on full identity equality; prefix and score-based auto-accept removed.
-- [ ] Match coverage is computed and shown.
-- [ ] Review queue has a UI.
-- [ ] Raw source payload is stored with each fetch.
-- [ ] A labelled set of 100-200 catalog-to-market pairs exists and the matcher is tested against it.
+## Phase 0 — Security and containment
 
-## Phase 2 — Generic model and access
+- [ ] No real credential in any tracked file; a missing database password is a clear error (Task A).
+- [ ] Database and administration ports in the Compose files bind to loopback only (Task A).
+- [ ] CI runs on every push: Python tests on a seeded throwaway database, crawler infrastructure tests, frontend lint, tests, type check and build, Docker build, secret scan (Task B).
+- [ ] Test execution has no route to an external network, and a test proves it (Task B).
+- [ ] Destructive tests refuse to run on a database that is not marked as a test database (Task B).
+- [ ] `main` accepts no merge without green CI and review (owner's setting).
+- [ ] Proxy credentials rotated at the provider (owner). Until verified: not rotated.
+- [ ] The database password in production differs from the published one; Postgres is not reachable from outside the server.
+- [ ] An anonymous request to any shipment path or any write method is refused; the public market pages still answer 200.
+- [ ] The server is inspected without changes: deployed commit, services, database location, schedule, open ports, backups.
+- [ ] The technical reason crawling stopped is established from evidence, or recorded as not determinable (D-032).
+- [ ] The missing snapshots of monitor run 1 are investigated and the result recorded (D-033).
+- [ ] One production backup is stored off the server and was restored once, with row counts compared.
+- [ ] An alert reaches the owner when the dashboard is down for 5 minutes.
+- [ ] `README.md` describes the current system; old report files are removed.
 
-Goal: a second client can exist safely.
+## Phase 1 — Data and financial correctness
 
-- [ ] Schema: `workspace`, `catalog_item`, `product`, `listing`, `shop`, `offer`, `source`, `niche`. Current data migrated as workspace 1 and niche 1.
-- [ ] Authentication and the four roles; purchase-cost permission.
-- [ ] All private queries go through one workspace dependency; a cross-workspace test exists for every private endpoint.
-- [ ] Scheduler spends a daily request budget per source by priority tier.
-- [ ] Every price and statistic shows its age in the UI.
-- [ ] Measured cost per client per month is known and reported.
+**Risk 1, currency**
 
-## Phase 3 — Pilot
+- [ ] Original results of the two finalized shipments are recorded before any fix ships (D-023).
+- [ ] The rate is Toman per USDT everywhere, with value, unit, source, time, freshness and fallback state. A missing rate fails safely.
+- [ ] USD to USDT conversion names its assumption and any spread or fee.
+- [ ] Test vector passes: price 100 USD, allocated cost 10 USD, rate 200,000 Toman per USDT taken at 1 USD = 1 USDT with no spread, market 27,500,000 Toman; landed 22,000,000 Toman, profit 5,500,000 Toman, gross margin 20.0%, markup 25.0%.
+- [ ] Both finalized shipments keep their original record and have a linked, corrected calculation, recalculated by the reviewer (D-030).
+- [ ] A finalized shipment returns identical figures after the rate and market change (test).
+- [ ] Gross margin and markup are separate fields (D-016).
 
-Goal: 4-5 clients using it, one added at a time.
+**Risk 2, identity**
 
-- [ ] Store adapter reads a client's own site into the catalog; structured paths tried before HTML.
-- [ ] Niche profiles for Renault parts, computer parts and peripherals, and laptops / all-in-ones / mini PCs, with identity attributes derived from real listings.
-- [ ] Median-shift alert (10% within 48 hours) with the currency change stored alongside.
-- [ ] Each client onboarded has: coverage shown, zero cross-workspace findings, measured cost at or under USD 13 per month.
-- [ ] `docs/ops/DEPLOY.md` exists with a tested rollback.
+- [ ] Zero links exist without full identity equality; the 58 prefix links are in review.
+- [ ] Identical listings can be grouped and keep their source ids; conflicting listings stay separate and go to review.
 
-## Phase 4 — After the pilot
+**Risk 3, snapshots**
 
-- [ ] Second source (Emalls) as an adapter, with shops de-duplicated across sources.
-- [ ] Dedicated VPS.
-- [ ] Deploy approval passes from the owner to the release agent, by a recorded decision.
-- [ ] Standalone stores that are on no aggregator.
-- [ ] Price recommendation: explore only after the data has been trusted by clients for a full month.
+- [ ] The current seller list contains only the latest valid snapshot and no shop twice; history stays queryable.
+- [ ] Any status other than 200 is a failure and never changes a stored price (test per status).
+- [ ] A failed, interrupted or halted run is stored as such.
+
+**Risk 4, missing data**
+
+- [ ] No API field returns 0 for a missing price, rate or statistic.
+- [ ] Catalog pages say price position, never profit or loss; minimum and median positions are distinguishable.
+
+**Foundation**
+
+- [ ] Schema is managed by Alembic; `create_all` no longer runs at start-up.
+- [ ] Every page shows the age of its data.
+
+## Phase 2 — Market and demand intelligence
+
+- [ ] The market research answers its ten questions, or states what evidence is missing.
+- [ ] Import status, HS code and duty for each candidate category come from an official source dated within 60 days.
+- [ ] At least one direct demand source is in use (for example store searches or orders supplied by a client).
+- [ ] Two manufacturer identifier sources are compared on a sample of 100 catalog products; coverage and conflicts are reported.
+- [ ] The opportunity model (gates, inputs, evidence levels) is approved by the owner. No weight is in code before that.
+- [ ] Each proposed feature has a one-page business case.
+
+## Phase 3 — Crawler and Proxy-Cheap recovery
+
+- [ ] Recorded responses exist and the parser passes on them.
+- [ ] The Proxy-Cheap client reads status, usage and prices; a test proves it contains no paid call.
+- [ ] Bytes sent and received are stored per request and per run, and compared with the provider's usage.
+- [ ] Each listing is fetched once per run.
+- [ ] Approved canary: 20 of 20 listings checked by hand for identity, sellers and unit.
+- [ ] Measured cost is at or under USD 13 per client per month, server included.
+- [ ] One approved full run is stored, with at least 95% of listings fetched.
+
+## Phase 4 — Reliability and access
+
+Targets are proposals; the owner has not confirmed the numbers:
+
+| Measure | Proposed target |
+|---|---|
+| Dashboard and API availability | 99.5% a month (at most 3.6 hours down) |
+| Data loss after a failure (RPO) | 24 hours |
+| Time to restore (RTO) | 4 hours |
+| Freshness | 90% of tracked listings no older than 4 days |
+
+- [ ] HTTPS on every page.
+- [ ] Login with four roles; purchase cost is a separate permission.
+- [ ] Every private endpoint has a test that another workspace is refused.
+- [ ] Scheduled runs survive a restart, never overlap, and alert on failure or absence.
+- [ ] Backup and restore run monthly; deployment has a tested rollback in `docs/ops/DEPLOY.md`.
+- [ ] The targets above are measured for 30 days.
+
+## Phase 5 — Expansion
+
+Starts only after the owner accepts Phase 4.
+
+- [ ] Workspace model: `workspace`, `catalog_item`, `product`, `listing`, `shop`, `offer`, `source`, `niche`. Money columns are renamed here, once.
+- [ ] A second client is live with no cross-workspace finding.
+- [ ] Store adapter, then a second aggregator, then new niches: one at a time.
+- [ ] Price or product recommendations only after clients have trusted the data for a full month.
+
+## Unscheduled: carried over from the previous roadmap
+
+Not dropped and not yet placed in a phase. The owner decides where each belongs.
+
+- Store price is stored as an integer.
+- Match coverage is computed and shown.
+- The review queue has a UI.
+- The raw source payload is stored with each fetch.
+- A labelled set of 100-200 catalog-to-market pairs tests the matcher.
+- The scheduler spends a daily request budget per source by priority tier.
+- Median-shift alert: 10% within 48 hours, with the currency change stored beside it (D-008).
+- Pilot of 4-5 clients, each with coverage shown and measured cost (D-012).
+- Dedicated VPS after the pilot (D-012).
+- Deploy approval passes from the owner to the release agent, by a recorded decision (D-011).
