@@ -72,7 +72,7 @@ cp .env.example .env
 
 ### Environment Variables
 
-`.env.example` lists every variable and holds placeholders only. Copy it to `.env`, which Git ignores, and put your values there. The repository is public: never write a real value into a tracked file.
+`.env.example` lists every variable that the Python code and the Compose files read, and holds placeholders only. The frontend has its own variable, `VITE_API_URL`: see `frontend/README.md`. Copy `.env.example` to `.env`, which Git ignores, and put your values there. The repository is public: never write a real value into a tracked file.
 
 | Variable | Description | Required |
 |----------|-------------|----------|
@@ -81,13 +81,13 @@ cp .env.example .env
 | `TOROB_PROXY_PASS` | Proxy-Cheap password | Yes |
 | `TOROB_PROXY_COUNTRY` | Proxy country code (IR) | Yes |
 | `TABDEAL_API_URL` | Exchange rate API endpoint | Yes |
-| `DB_PASSWORD` | PostgreSQL password. There is no default: without it the crawler, the matcher, the API and both Compose files stop with an error | Yes |
+| `DB_PASSWORD` | PostgreSQL password. There is no default: without it the crawler, the matcher and both Compose files stop with an error, and so does the API when `DB_URL` is not set | Yes |
 | `DB_USER` | PostgreSQL user. Set it: the default is `torob` in the code and in `docker-compose.yml`, but `torob_user` in `docker-compose.db.yml` | Recommended |
 | `DB_HOST`, `DB_PORT`, `DB_NAME` | Default `localhost`, `5432`, `torob_intel` | No |
 | `DB_URL` | Full address for the API only, used instead of all `DB_*` values. The crawler and the matcher ignore it and still need `DB_PASSWORD` | No |
 | `PGADMIN_PASSWORD` | pgAdmin password | Only for pgAdmin |
 
-Write a password with special characters in single quotes, and avoid `${` in it: Compose and the application read that differently.
+Use only letters, digits, `-`, `_` and `.` in `DB_PASSWORD` and `PGADMIN_PASSWORD`, and write them without quotes. Compose and the application can read any other character differently.
 
 ### Database with Docker Compose
 
