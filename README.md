@@ -286,7 +286,7 @@ scripts/ci/secret_scan.sh origin/main..HEAD  # committed files and the commits o
 
 The first two work in two phases. The installation phase may use the package registries and runs no test. The test phase runs in containers that have no route to an external network.
 
-Without containers, `python -m pytest` and `npm run test:run` have only the guard inside the test process (`tests/support/network_guard.py`, `frontend/src/test/networkGuard.ts`). It stops every attempt to reach another host and fails the test, even when the code catches the error.
+Without containers, `python -m pytest` and `npm run test:run` have only the guard inside the test process (`tests/support/network_guard.py`, `frontend/src/test/networkGuard.ts`). It stops an attempt to reach another host and fails the test, even when the code catches the error, but it does not see every attempt. In Python it covers Python sockets and host name lookups, `curl_cffi`, `libpq` (`psycopg2`) and Python child processes; in Vitest, connections through Node's `net`, which `fetch`, `XMLHttpRequest` and axios use. Other native programs, and Python started with `-I`, `-S` or `-E`, are stopped only by the network of the containers.
 
 Integration tests write to a database, so they accept only one whose name starts with `test_` or ends with `_test` and that `seed_test_database.py` has marked. They read `TEST_DB_*` from the shell, never `DB_*`, `DB_URL` or `.env`, and are skipped when it is not set:
 

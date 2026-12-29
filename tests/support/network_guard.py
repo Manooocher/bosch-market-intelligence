@@ -2,8 +2,8 @@
 
 The root conftest.py installs the guard in the pytest process and sitecustomize.py in every Python
 child, also in one that gets a clean environment. Loopback and the one test database host are allowed.
-curl_cffi and libpq do not use Python sockets, so their entry points are wrapped; uvloop is hidden so
-that asyncio is used. Other native programs are held back only by the network of scripts/ci/.
+curl_cffi and libpq do not use Python sockets, so their entry points are wrapped; uvloop is hidden so that
+asyncio is used. Other native programs and python -I, -S or -E are held back only by the network of scripts/ci/.
 """
 
 import ipaddress
