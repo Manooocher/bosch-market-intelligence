@@ -19,15 +19,29 @@ APP_DIRS = ("api", "cli", "crawler", "db", "matcher", "scripts")
 
 SENSITIVE_NAME = re.compile(r"USER|PASS|SECRET|TOKEN|KEY|COOKIE")
 PLACEHOLDER = re.compile(r"(your|change_me)(_[a-z]+)+")
+# The only two forms allowed in .env.example besides blank lines. dotenv accepts more spellings
+# (`NAME = value`, `export NAME=value`, leading spaces, quotes): those are refused, not parsed.
+EXAMPLE_VARIABLE = re.compile(r"(?:#\s*)?([A-Z][A-Z0-9_]*)=([^\s'\"]*)")
+PLAIN_COMMENT = re.compile(r"#[^=]*|#\s*=+")
 ENV_READERS = {"os.getenv", "getenv", "os.environ.get", "environ.get"}
 
 
 # ── .env.example ──────────────────────────────────────────
 
-def _example_variables():
+def _example_text():
+    return (ROOT / ".env.example").read_text(encoding="utf-8")
+
+
+def _example_variables(text):
     """(name, value) pairs. Commented-out optional variables count: they are published too."""
-    text = (ROOT / ".env.example").read_text(encoding="utf-8")
-    return re.findall(r"^(?:#\s*)?([A-Z][A-Z0-9_]*)=(.*)$", text, re.M)
+    return [m.groups() for m in map(EXAMPLE_VARIABLE.fullmatch, text.splitlines()) if m]
+
+
+def _example_problems(text):
+    """Lines in a form that is not checked, and variables that hold a real value. No values."""
+    unchecked = [f"line {number}" for number, line in enumerate(text.splitlines(), 1)
+                 if line.strip() and not PLAIN_COMMENT.fullmatch(line) and not EXAMPLE_VARIABLE.fullmatch(line)]
+    return unchecked + _names_with_real_values(_example_variables(text))
 
 
 def _names_with_real_values(pairs):
@@ -46,7 +60,22 @@ def _names_with_real_values(pairs):
 
 
 def test_env_example_holds_only_placeholders():
-    assert _names_with_real_values(_example_variables()) == []
+    problems = _example_problems(_example_text())  # not inside the assert: pytest prints call arguments
+    assert problems == []
+
+
+@pytest.mark.parametrize("line, problem", [
+    ("X_PASSWORD=dummy1", "X_PASSWORD"),
+    ("# X_PASSWORD=dummy1", "X_PASSWORD"),
+    ("X_PASSWORD = dummy1", "line 3"),
+    ("export X_PASSWORD=dummy1", "line 3"),
+    ("  X_PASSWORD=dummy1", "line 3"),
+    ("# export X_PASSWORD=dummy1", "line 3"),
+    ("x_password=dummy1", "line 3"),
+    ("X_PASSWORD: dummy1", "line 3"),
+])
+def test_env_example_check_sees_every_spelling(line, problem):
+    assert _example_problems(f"# ====\n\n{line}\n# A comment\n") == [problem]
 
 
 @pytest.mark.parametrize("name, value, is_real", [
@@ -84,7 +113,7 @@ def _environment_reads():
 
 def test_env_example_lists_every_variable_the_code_reads():
     reads = set(_environment_reads())
-    listed = {name for name, _ in _example_variables()}
+    listed = {name for name, _ in _example_variables(_example_text())}
     assert ("db/sync.py", "DB_PASSWORD") in reads or ("db/base.py", "DB_PASSWORD") in reads
     assert sorted({name for _, name in reads if name} - listed) == []
     # A computed name cannot be checked here. This one loops over a literal list of listed names.
@@ -97,6 +126,8 @@ DB_SETTINGS = {
     "DB_HOST": "127.0.0.1", "DB_PORT": "6543", "DB_NAME": "probe_name", "DB_USER": "probe_user",
     "DB_PASSWORD": "dummy@:/%41?#",  # %41 must not be decoded to "A"
 }
+
+DB_URL_ONLY = {"DB_URL": "postgresql+asyncpg://127.0.0.1/probe_name"}
 
 # Runs in a child process with only the variables given, and never reads a developer's .env.
 CHILD_SETUP = """
@@ -119,9 +150,13 @@ def _run(code, env):
 @pytest.mark.parametrize("code, db_url", [
     ("import db.base", {}),
     ("from db import sync; sync.pg_params()", {}),
-    # DB_URL is enough for the API; the crawler reads only DB_*.
-    ("from db import sync; sync.pg_params()", {"DB_URL": "postgresql+asyncpg://127.0.0.1/probe_name"}),
-], ids=["api", "crawler", "crawler-with-db-url"])
+    # DB_URL is enough for the API; the crawler reads only DB_*. The import itself must stop: later,
+    # validate_startup() would hide the reason. cli.monitor and cli.bootstrap import crawler.production
+    # first, matcher.main imports matcher.store.
+    ("import db.sync", DB_URL_ONLY),
+    ("import crawler.production", DB_URL_ONLY),
+    ("import matcher.store", DB_URL_ONLY),
+], ids=["api", "crawler", "sync-with-db-url", "crawler-with-db-url", "matcher-with-db-url"])
 def test_missing_password_is_a_clear_error(code, db_url, password):
     others = {k: v for k, v in DB_SETTINGS.items() if k != "DB_PASSWORD"}
     result = _run(code, {**others, **db_url, **password})
@@ -166,6 +201,11 @@ def test_db_url_alone_is_enough_for_the_api():
     code = "from db.base import engine; print(engine.url.render_as_string(False) == os.environ['DB_URL'])"
     result = _run(code, {"DB_URL": "postgresql+asyncpg://probe_user:dummy%40@127.0.0.1:6543/probe_name"})
     assert (result.returncode, result.stdout.strip()) == (0, "True")
+
+
+def test_api_starts_with_db_url_alone_and_does_not_load_the_crawler_layer():
+    result = _run("import sys, api.main; print('db.sync' in sys.modules)", DB_URL_ONLY)
+    assert (result.returncode, result.stdout.strip()) == (0, "False")
 
 
 # ── Literal passwords ─────────────────────────────────────
