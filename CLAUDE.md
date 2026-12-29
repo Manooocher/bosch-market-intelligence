@@ -25,7 +25,7 @@ UI language is Persian, RTL. Code, comments, commits and docs are English.
 | `crawler/` | Fetches seller lists from a source, computes market stats | Synchronous (`curl_cffi`), writes Postgres through `db/sync.py` (psycopg2) |
 | `matcher/` | Maps catalog products to market listings | SKU extraction, scoring, confidence, review queue |
 | `api/` | FastAPI, async SQLAlchemy + asyncpg | Routers: market, products, margins, shipments, health |
-| `db/models/` | Single source of truth for the schema | Crawler and API share the same Postgres tables |
+| `db/models/` | Meant to be the single source of truth for the schema; incomplete today, see section 10 | Crawler and API share the same Postgres tables |
 | `frontend/` | React 18 + TS strict + Vite + Tailwind + TanStack Query | See `frontend/ARCHITECTURE.md` and `frontend/API_CONTRACT.md` |
 | `cli/`, `scripts/` | Entry points for cron (`cli.monitor`, `cli.bootstrap`) | |
 
@@ -33,14 +33,17 @@ UI language is Persian, RTL. Code, comments, commits and docs are English.
 
 ```bash
 # backend
-pip install -r requirements.txt
-python -m pytest tests/ -v                 # test_shipments_integration needs a running Postgres
+pip install --require-hashes -r requirements.lock   # generated from requirements.txt, see README
+python -m pytest                           # integration tests need TEST_DB_*, see README, Testing
 uvicorn api.main:app --reload              # API on :8000
 
 # frontend
 cd frontend && npm install
 npm run dev          # Vite on :5173, proxies /api to :8000
 npm run lint && npm run test:run && npm run build
+
+# as CI runs them, isolated in Docker
+scripts/ci/python_tests.sh && scripts/ci/frontend_checks.sh
 ```
 
 A change is not done until lint, tests and build pass for every layer it touched. Paste the real command output in your summary; never describe tests as passing without running them.
@@ -85,7 +88,13 @@ A change is not done until lint, tests and build pass for every layer it touched
 - An alert stores the rule, both medians, both snapshot ids and the USD rate change over the same window, so it can be re-derived and a market-wide currency move can be told apart from a product-specific one.
 - The rule needs at least two snapshots per product inside 48 hours; a refresh tier slower than that cannot raise this alert and the UI must say so.
 
-**Money.** Market prices are stored in **Toman**, even though columns are named `*_price_rial`. `exchange_rate_rial` is Rial per USD; Toman per USD = `exchange_rate_rial / 10`. `*_price_usd` columns hold **USD cents**. Integers or `Decimal` only, no floats. Every new money field names its unit (`_toman`, `_usd_cents`).
+**Money.**
+- Domestic market prices and store prices are **Toman**. Foreign purchase invoices are **USD**.
+- The exchange rate is **Toman per USDT**, taken from the USDT/IRT market. It is stored and returned with value, unit, source, fetch time and fallback state.
+- USD and USDT are not the same thing. Converting a USD invoice at a USDT rate is an assumption: state it, together with any settlement spread or fee, and store it with the result.
+- `Decimal` or integers only, no floats.
+- Every new money field names its unit: `_toman`, `_usd_cents`, `_toman_per_usdt`.
+- Legacy names mislead and are not copied into new code: `*_price_rial` holds Toman and `exchange_rate_rial` holds Toman per USDT. Neither is divided by 10. `*_price_usd` columns hold **USD cents**. Code that breaks these rules is listed in section 10.
 
 **Snapshots are append-only.** `latest_prices` is the only mutable projection.
 
@@ -103,6 +112,14 @@ Decided by the owner (2026-12-28): everything in sections 1 and 4, plus:
 - Agents may review and verify each other's work before merge and deploy, with separate permissions (section 8).
 - Roles per workspace: owner, admin, analyst, viewer, with "see shipment purchase costs" as a separate permission.
 - Production deploys are approved by the project owner. Later this passes to a release agent with a written, structured persona; until that persona file exists in the repo, no agent deploys.
+
+Decided by the owner (2026-12-29), details in `docs/cto/DECISIONS.md`:
+
+- Scope is Bosch home appliances, Torob and Nabkade until the current product meets its exit criteria (D-013).
+- The repository is public until final release (D-014, D-031). Everything ever published in it as a credential is compromised (D-034).
+- Gross margin = (P - C) / P and markup = (P - C) / C are separate measures; missing data is shown as missing, never as zero (D-016).
+- The two finalized shipments keep their original record and get a linked, corrected calculation (D-019, D-030).
+- Order of work: security, isolated CI, data correctness, production recovery last (D-027). Task C waits for the owner's explicit confirmation (D-035).
 
 Still open (stop and ask if your task depends on one):
 
@@ -133,7 +150,16 @@ Rules:
 
 ## 7. Hard rules
 
-**Secrets.** Never write real credentials into any tracked file, including `.env.example`, tests, docs and commit messages. Placeholders only. Never print the contents of `.env`.
+**Secrets.** Never write real credentials into any tracked file, including `.env.example`, tests, docs and commit messages. Placeholders only.
+
+**Environment variables.** The tracked `.env.example` is the canonical list of variable names. Agents never open, print, summarise or search `.env`, neither for values nor for names. Application code reads its environment, or loads dotenv, as usual; that gives an agent no permission to look at it.
+
+**Network-isolated tests.** The test suite fails if anything in it tries to reach an external network.
+- This covers Python, frontend and integration tests, helpers and subprocesses. Torob, Tabdeal, Nabkade, Proxy-Cheap, public DNS resolvers and any other public host or address are off limits.
+- Allowed: `127.0.0.1`, `::1`, local test servers, and dedicated test containers on an internal network.
+- Use mocks, fixtures and seeded databases. Never weaken the guard to make a test pass.
+- An automated test proves that an external connection is blocked.
+- Installing dependencies and building images may use package registries. Running tests may not.
 
 **Crawler safety.** The crawler talks to third-party services through a paid proxy.
 - Never send live requests to a source or a client store from tests, from a dev session, or to "check if it works". Use recorded fixtures in `tests/fixtures/`.
@@ -161,7 +187,7 @@ Rules:
 5. Update docs when behaviour changes. Stale docs are bugs.
 6. If the code contradicts this file, say so and ask.
 
-**Agent roles.** Defined in `.claude/agents/`. One agent never holds two of these on the same change. Roadmap, status and the decision log live in `docs/cto/`.
+**Agent roles.** Defined in `.claude/agents/`. One agent never holds two of these on the same change. The canonical CTO documents live only in `docs/cto/`: `BASELINE.md`, `STATUS.md`, `ROADMAP.md`, `DECISIONS.md`, `RISK_REGISTER.md`.
 
 | Role | May | May not |
 |---|---|---|
@@ -182,15 +208,56 @@ CI is the base gate and is not an agent: no merge on red, and no role may edit C
 
 ## 10. Known debt (do not copy these patterns)
 
-- **Matcher breaks the exact-match rule.** `matcher/confidence.py` auto-accepts `sku_prefix` matches and score-threshold matches, and the monitor loads HIGH and MEDIUM. SKU extraction depends on `data/bosch_prefixes.json`.
-- **Price position is shown as profit.** `api/routers/margins.py`, the "حاشیه سود" page and `PriceComparisonCards` present `store price - market min` as margin with "سودآور / زیان".
+Checked against the code on 2026-12-29 at `a135d8c`. Evidence with line numbers is in `docs/cto/BASELINE.md`. Everything here is **open**. The pull request that fixes an item moves it to "Resolved" with its test and commit.
+
+**Money and shipments**
+- The rate is Toman per USDT but is treated as Rial. `api/services/shipment_calculator.py` divides it by 10, so landed cost in Toman is 10 times too low. `crawler/currency.py` multiplies prices by 10, so stored `*_price_usd` values are 10 times too high. Existing tests assert the wrong results.
+- USD and USDT are treated as equal, with no stated assumption.
+- Rate provenance is lost: a monitor or fallback rate gets the current time and is later reported as `tabdeal-cached` (`api/services/exchange_rate.py`). Shipments ignore the source of their rate.
+- A finalized shipment is recalculated on every read with the newest rate and market price (`api/routers/shipments.py`). Finalizing stores the rate and the per-unit allocated and landed cost in USD; the Toman result, the market prices used and the margins are not stored.
+- Shipment "margin" is divided by landed cost, which is markup.
+- Floats in money paths: `api/services/exchange_rate.py`, `api/schemas/shipments.py`.
+- `*_price_rial` columns store Toman, and several UI labels say Rial. Store price is a string parsed on every request.
+
+**Price position**
+- Shown as profit: `api/routers/margins.py`, the "حاشیه سود" page and `PriceComparisonCards` present `store price - market price` as margin with "سودآور / زیان".
+- A missing price is returned as 0, and a product without a market price is labelled a loss.
+- Computed in Python on each request, in two routers: over all matching rows always in `margins.py`, and in `products.py` unless `per_page` is sent.
+
+**Matching**
+- `matcher/confidence.py` auto-accepts `sku_prefix` matches and the monitor crawls them. The score-threshold branch exists but cannot be reached with today's weights.
+- When several listings share a SKU, a fuzzy score picks one and the rest are ignored. No identity attribute is read and brand is not required.
+- Rejected rows are stored with `status='matched'`, so reported coverage is too high.
+- SKU extraction works only for prefixes in `data/bosch_prefixes.json`. There is no matcher test.
+
+**Snapshots and crawler**
+- Seller lists join every past snapshot of a listing and show them as current (`api/routers/products.py`).
+- HTTP statuses not listed in `crawler/retry.py` count as success and can overwrite a latest price with 0.
+- Every finished run is stored as `completed`, including failed and interrupted ones (`crawler/monitor_db.py`).
+- The same listing is fetched once per catalog row. Bytes are not recorded. The raw payload is not stored.
+- Seller rows are dropped at ingest: price limits written for Rial, a shop's second offer, listings with nothing in stock.
+- Offers are stored per snapshot of a Torob product; there is no shop identity across sources.
+- No recorded source response exists in `tests/fixtures/`.
+
+**Access and security**
 - No authentication, no workspace scoping. CORS allows only GET while shipments use POST/PUT/DELETE.
-- `*_price_rial` columns store Toman. Store price is a string parsed on every request.
-- Position/margin list is computed in Python over the whole table on each request.
-- Schema is created by `create_all` plus two raw SQL files; Alembic is installed but unused.
-- Two database access layers (async SQLAlchemy in the API, raw psycopg2 in the crawler).
+- Real credentials that were published in tracked files stay in git history. Rotation is not confirmed.
+
+**Schema, build and operations**
+- Schema is created by `create_all` plus two raw SQL files; Alembic is installed but unused. Constraints that exist only in the SQL files make `db/models/` an incomplete source of truth.
+- Two database access layers (async SQLAlchemy in the API, raw psycopg2 in the crawler). The API honours `DB_URL`, the crawler ignores it.
+- Backup retention does not work across days, and no restore has been tested.
+- `crawler/test_infrastructure.py` can also run without pytest (`python -m crawler.test_infrastructure`, or as a script with the repository on `PYTHONPATH`). It then bypasses the network and database guards and writes to the configured database. Run it only with pytest.
 - Catalogs are loaded from CSV files; there is no store adapter yet.
-- Offers are stored per Torob product; there is no shop identity across sources.
-- `docker/Dockerfile.api` copies `matcher/data/bosch_prefixes.json`, which does not exist (the file is in `data/`).
-- `README.md` still describes the SQLite-era layout.
-- No CI.
+- `README.md` still describes the SQLite-era layout and says the tool compares with purchase prices.
+
+**Resolved**
+
+| Item | Test or check | Commit |
+|---|---|---|
+| Real credentials in tracked files | `tests/test_config_safety.py` | PR #2 |
+| Default database passwords in `db/` and the Compose files | `tests/test_config_safety.py`, `scripts/ci/check_compose.sh` | PR #2 |
+| Database and pgAdmin ports published on all interfaces | `tests/test_config_safety.py`, `scripts/ci/check_compose.sh` | PR #2 |
+| No CI, no lock file, API image copies a missing path | `.github/workflows/ci.yml` | PR #3 |
+| Integration tests write to any configured database | `tests/test_database_guard.py` | PR #3 |
+| Tests can call the exchange-rate API | `tests/test_network_guard.py`, `frontend/src/test/networkGuard.test.ts` | PR #3 |

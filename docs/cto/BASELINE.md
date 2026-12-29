@@ -176,7 +176,7 @@ Note: variable **names** in `.env` were listed once with `grep`, no values shown
 
 1. Stored on 2026-08-16: 185,703. Press reports put the free-market dollar near 190,000 *Toman* on 2026-08-20 ([Shafaq News](https://shafaq.com/en/Economy/US-Dollar-nears-record-190K-toman-in-Iran)).
 2. Median product: 124,445,000 Toman, stored as USD 6,701. At 185,703 Toman per USD it is USD 670.
-3. The 4 stored shipment items show market median at 5.0, 5.8, 24 and 30 times cost. Corrected: 0.5, 0.6, 2.4 and 3.0, so two of the four cost more than the market median.
+3. The stored shipment items give implausible market-to-cost ratios until the unit is corrected. Figures are kept out of this public file (D-022).
 
 The tests encode the same mistake: `tests/test_monitor_modules.py:74-81`, `tests/test_shipment_calculator.py:60-77`, `:88-103`.
 
@@ -489,3 +489,46 @@ Tracked files, lock file excluded, Persian spellings included.
 | Exchange-rate fetch written twice | `crawler/currency.py`, `api/services/exchange_rate.py` |
 | Old reports: `PHASE1_IMPLEMENTATION_REPORT.md`, `REPOSITORY_QUALITY_REPORT.md` (and an identical copy in `data/`), `RELEASE_NOTES.md`, `frontend/TEST_RESULTS.md` | - |
 | `cto-pack/` | Copy of `CLAUDE.md` and the agent files; untracked |
+
+---
+
+## Addendum, 2026-12-29, second session
+
+Commit `a135d8c` ("new level") was pushed after the inspection above. It adds only documents and agent files; no code changed, so the findings above still hold at that commit. V
+
+| Topic | Update | Label |
+|---|---|---|
+| Rate unit (section 4) | Confirmed as Toman against a second source for the same asset: 295,980 from the exchange on 2026-12-29 against a median of 290,371 Toman on six Iranian exchanges on 2026-12-28 ([Nabz Gheymat](https://nabzgheymat.ir/)). Tabdeal's documentation does not define the unit | V |
+| Shipment percentages | "Margin" on shipments is (market - landed) / landed, which is markup under D-016 | V |
+| Stored shipment values, **local database only** | Per-unit landed cost in USD was recomputed independently from the stored inputs for all four items and agrees. The stored rate has the right number under a misleading name. The Toman results, calculated on each read, are wrong | V |
+| Public dashboard | Seen through ordinary page requests only: the page and the API answer, the API reports a database connection, and the newest run it returns is of 2026-08-16. The production database itself was not inspected | V for what the API returned |
+| Proxy price | USD 1.20 per GB is the provider's current 4 GB tier | V |
+| Proxy use | The crawler needs only gateway credentials; it never calls the provider's REST API (`crawler/proxy.py:92`). `TOROB_PROXY_COUNTRY` is loaded and never used | V |
+| Last local run | Ended normally with exit code 0. No failure on this machine explains why crawling stopped | V |
+| GitHub | Secret scanning and push protection are on, with 0 alerts, although real values are published | V |
+| `cto-pack/`, `.claude/cto/` (section 14) | Merged and removed, D-022 | V |
+| Redaction | Item 3 under "The rate is Toman" in section 4 was shortened to remove shipment ratios. It is the only finding edited in place | V |
+
+## Addendum, 2026-12-29, owner's answers
+
+Recorded as given (D-024 to D-035). **O** = OWNER-REPORTED: stated by the owner and not independently verified.
+
+| Topic | Statement | Label |
+|---|---|---|
+| Rate unit | The stored rate is Toman per USDT. Closes the open item "Tabdeal's own definition" as an owner decision; the exchange still documents no unit | O, consistent with V above |
+| Server | An existing server runs the public dashboard; the crawler there is off. Details are kept out of this public file | O |
+| Customers | No external client is known to decide anything from the platform. Public access is not evidence of use | O |
+| Shipment margins | No purchase, import, pricing or sales decision was based on them. The results are still unreliable | O |
+| Crawling | Stopped after 2026-08-16. The owner names missing Proxy-Cheap integration; the technical cause is not confirmed | O |
+| Monitor run 1 | Two products reported as processed, no snapshot rows. Cause, date and actor unknown | V on the local database only |
+| Credential rotation | Proxy: NOT CONFIRMED. Database: NOT CONFIRMED. Both treated as not rotated | O |
+| Production database | Never inspected. Every database finding in this document describes the local copy | - |
+
+**Basis of risks that are not about code** (A = assumed)
+
+| Risk | Basis | Label |
+|---|---|---|
+| R-13 HTTPS before login | Nothing in the repository configures TLS; the server's own setup was not inspected | A |
+| R-19 one server | Assumed: the repository describes one host and local backups. The server was not inspected | A |
+| R-14 import eligibility | Iranian press reports of 2025 and 2026 quote officials and trade bodies who contradict each other. No official text was obtained, and the reports are not cited here | A |
+| R-16 no demand data | No table, field or source in the code records searches, views or orders (sections 5 and 8) | V |

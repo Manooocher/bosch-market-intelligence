@@ -1,48 +1,37 @@
 # Status
 
-Last updated: 2026-12-29, first CTO session. Commit `bf56bc4`. Evidence: `docs/cto/BASELINE.md`.
+Last updated: 2026-12-29, third CTO session.
 
 ## Phase
 
-Phase 0 — Hygiene. 0 of 10 exit criteria met.
+Phase 0. The owner approved the roadmap, the `CLAUDE.md` corrections and Tasks A and B (D-024 to D-035). No technical risk is resolved yet.
 
-## Stop items (wrong data or exposed secrets, found today)
+| Step | State |
+|---|---|
+| Documentation | In review |
+| Task A: environment and database configuration | Not started |
+| Task B: CI and test isolation | Not started |
+| Task C: four data-integrity risks | **Blocked** until the owner's explicit confirmation (D-035) |
 
-1. The repository is public and `.env.example:7-10` holds non-placeholder proxy credentials.
-2. The exchange rate is Toman per USD but handled as Rial: landed cost is 10x too low, every USD price 10x too high.
-3. Seller tables mix all past snapshots; after the next run every product is affected.
-4. 138 of 332 products have no market price and are labelled "loss".
-5. 58 links are prefix matches; 27 show the price of a different SKU.
-6. Finalized shipments change when the rate or market changes.
+## Verified
+
+- Code is unchanged since the baseline (`bf56bc4`); every finding in `BASELINE.md` is still open.
+- No CI. `main` is unprotected. The repository is public, by decision.
+
+## Owner-reported
+
+- An existing server runs the public dashboard; the crawler there is off; no external client depends on the data.
+- Credential rotation: proxy NOT CONFIRMED, database NOT CONFIRMED. Treated as not rotated.
+
+## Blocked
+
+- Server facts, the reason crawling stopped, monitor run 1: need authorised read-only access.
+- Proxy balance, expiry and Iran exits: need the owner's provider dashboard.
+- Bytes per request: needs the canary, after Task C.
 
 ## Waiting on the owner
 
-1. Rotate the proxy credentials at the provider and make the repository private.
-2. Change the database password; the local Postgres listens on all interfaces with the published one.
-3. Say whether a production deployment exists and where.
-4. Capture fixture responses from one normal monitor run.
-5. Turn on branch protection for `main` once CI exists.
-6. Confirm the minimum-seller guard for the median alert (proposed: 3).
-
-## Known facts (verified)
-
-- Python: 41 unit tests pass. Integration: 13 pass on real data, 5 of 13 fail on an empty database.
-- Frontend: lint, 53 tests and build pass.
-- Docker build fails at `docker/Dockerfile.api:19`; steps after that are not verified.
-- Newest local market data: 2026-08-16, collected before the outlier filter existed.
-- A run makes 333 requests for 303 distinct listings. Bytes are not recorded.
-- Failed and interrupted runs are recorded as `completed`.
-- No CI, auth, workspace scoping, alerts or fixtures. The matcher has no tests.
-- `ROADMAP.md` and `DECISIONS.md` are in `.claude/cto/`, not `docs/cto/`.
-
-## Next task
-
-Remove credentials from tracked files, once the owner has rotated them.
-Then CI with a seeded test database, and the Dockerfile path.
-
-## Open questions
-
-- Identity attributes per pilot niche.
-- Refresh tiers, once bytes per request are measured.
-- How often a client's own store is re-read.
-- What happens to shipments already finalized with the wrong rate.
+1. Rotate the proxy and database credentials.
+2. Protect `main` once CI is green.
+3. Authorise Task C.
+4. Later: Phase 4 asks for cross-workspace tests, but workspaces arrive in Phase 5. One of the two must move.

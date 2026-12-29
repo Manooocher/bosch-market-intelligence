@@ -1,0 +1,14 @@
+.git
+**/.env*
+**/venv
+**/.venv
+**/node_modules
+**/__pycache__
+# Runtime data and dumps. Only the two tracked dictionaries are allowed.
+data/*
+!data/bosch_prefixes.json
+!data/leaf_categories.json
+**/*.csv
+**/*.db
+**/*.dump
+**/*.sqlite3

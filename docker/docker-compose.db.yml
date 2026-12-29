@@ -4,11 +4,11 @@ services:
     image: postgres:15-alpine
     container_name: torob_postgres
     environment:
-      POSTGRES_USER: torob_user
-      POSTGRES_PASSWORD: SecurePassword123
+      POSTGRES_USER: ${DB_USER:-torob_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
       POSTGRES_DB: torob_intel
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     restart: unless-stopped
