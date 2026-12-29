@@ -93,7 +93,7 @@ Reason: the wrong figures are not stored; they are recalculated on every request
 
 ---
 
-*Entries D-024 to D-034 record the owner's document "CTO baseline decisions and execution authorization" of 2026-12-29. It overrides conflicting text in earlier reports. Entries marked CTO are recommendations or working choices, not owner decisions.*
+*Entries D-024 to D-035 record the owner's document "CTO baseline decisions and execution authorization" of 2026-12-29. It overrides conflicting text in earlier reports. Entries marked CTO are recommendations or working choices, not owner decisions.*
 
 **D-024 | 2026-12-29 | owner**
 Approved: the corrections to `CLAUDE.md` section 10 and to `ROADMAP.md`. Each correction is checked against the code first. Unresolved issues stay listed as open debt. A resolved issue names its test, change and commit. A reported finding is not written down as verified without independent evidence.
@@ -110,7 +110,7 @@ USD and USDT are never silently treated as equal: a conversion of a USD invoice 
 Order of work: (1) security and production containment; (2) reproducible, isolated CI before major code corrections; (3) data correctness before any feature or wider scraping; (4) controlled production recovery last, after security checks, CI, test isolation and approved procedures. No full production crawl in the current sequence.
 
 **D-028 | 2026-12-29 | owner**
-Two rules join `CLAUDE.md` section 7. **A:** the tracked `.env.example` is the canonical list of environment variable names; agents never open `.env`. **B:** the test suite fails on any attempt to reach an external network, in every kind of test and subprocess; loopback and dedicated internal test containers are allowed; dependency installation and image builds may use registries, test execution may not.
+Two rules join `CLAUDE.md` section 7. **A:** the tracked `.env.example` is the canonical list of environment variable names; agents never open `.env`. **B:** the test suite fails on any attempt to reach an external network, in every kind of test and subprocess; loopback and dedicated internal test containers are allowed; dependency installation and image builds may use registries, test execution may not; an automated test proves the block. Under A, application code may still load its environment through dotenv.
 
 **D-029 | 2026-12-29 | owner**
 The product is in preparation. No external client is known to make commercial decisions from it. The server and its public dashboard are treated as production-like assets: not stopped, restarted, rebuilt, reconfigured or overwritten during the baseline and CI work. The local database is not assumed to be the production database. Claims about the server need authorised, non-destructive inspection.
@@ -136,10 +136,10 @@ Execution authorised: documentation, then Task A (environment and database confi
 After A and B the work **stops**. Task C (currency, identity, snapshots, missing data; one pull request per risk) starts only when the owner explicitly confirms in the conversation that CI is green on `main`, `main` is protected, and Task C is authorised.
 
 **D-036 | 2026-12-29 | CTO**
-Until Task B is merged there is no CI. For the documentation and Task A pull requests, the merge gate is therefore the brief's own checks, run separately by builder, reviewer, CTO and release. From Task B on, CI must be green on the latest commit.
-Reason: D-027 puts credential handling before CI, and secret scanning cannot pass before the published values are gone.
-Rejected: building CI first with the published values allow-listed.
+Nothing is merged into `main` before CI exists and is green. The three pull requests are stacked: documentation, on it Task A, on it Task B. They are reviewed one by one and merged from the top down: B into A's branch, then A into the documentation branch, then that into `main`. Each merge brings the workflow with it, so each pull request has its own green run on its latest commit before it is merged. Merge commits are used, not squash, to keep file history.
+Reason: secret scanning cannot pass before Task A, and Task A has no CI before Task B.
+Rejected: merging the first two without CI. That needs an exception to `CLAUDE.md` section 8 and to the release role, which only the owner can give.
 
 **D-037 | 2026-12-29 | CTO**
-Reconciliation of the old and new roadmaps. Ten items of the previous roadmap were not covered by the approved one. They are listed at the end of `ROADMAP.md` as unscheduled instead of being dropped.
+Reconciliation of the old and new roadmaps. Twelve items of the previous roadmap were not covered by the approved one. They are listed at the end of `ROADMAP.md` as unscheduled instead of being dropped.
 `PLANS.md` (D-022) and `docs/research/` are working files, not canonical documents, and stay unpublished until the owner asks for them. The canonical documents do not depend on them.

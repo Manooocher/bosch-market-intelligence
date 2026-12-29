@@ -18,6 +18,7 @@ A phase is finished when every criterion is true and verified by the CTO. A box 
 | **STOP** | The owner confirms: CI green on `main`, `main` protected, Task C authorised | D-035 |
 | Task C | Risk 1 currency, Risk 2 identity, Risk 3 snapshots, Risk 4 missing data | One pull request per risk |
 
+The gate for Task C is D-035 and nothing else. The Phase 0 items that need the server or the owner stay open beside it and must be met before Phase 3, because production recovery comes last.
 Phase 2 is research and needs no code, so it may run beside Phases 0 and 1. All other phases run in order.
 
 ## Phase 0 — Security and containment
@@ -129,5 +130,7 @@ Not dropped and not yet placed in a phase. The owner decides where each belongs.
 - The scheduler spends a daily request budget per source by priority tier.
 - Median-shift alert: 10% within 48 hours, with the currency change stored beside it (D-008).
 - Pilot of 4-5 clients, each with coverage shown and measured cost (D-012).
+- Standalone stores that are on no aggregator (D-010).
+- Shops de-duplicated across sources, so that one shop seen on two aggregators is one offer (D-004).
 - Dedicated VPS after the pilot (D-012).
 - Deploy approval passes from the owner to the release agent, by a recorded decision (D-011).

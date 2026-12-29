@@ -500,8 +500,8 @@ Commit `a135d8c` ("new level") was pushed after the inspection above. It adds on
 |---|---|---|
 | Rate unit (section 4) | Confirmed as Toman against a second source for the same asset: 295,980 from the exchange on 2026-12-29 against a median of 290,371 Toman on six Iranian exchanges on 2026-12-28 ([Nabz Gheymat](https://nabzgheymat.ir/)). Tabdeal's documentation does not define the unit | V |
 | Shipment percentages | "Margin" on shipments is (market - landed) / landed, which is markup under D-016 | V |
-| Stored shipment values | Per-unit landed cost in USD and the stored rate are correct; only the calculated Toman results are wrong | V |
-| Production | Dashboard, API and database answer. Newest run is 2026-08-16, with the same timestamps as the local database | V |
+| Stored shipment values, **local database only** | Per-unit landed cost in USD was recomputed independently from the stored inputs for all four items and agrees. The stored rate has the right number under a misleading name. The Toman results, calculated on each read, are wrong | V |
+| Public dashboard | Seen through ordinary page requests only: the page and the API answer, the API reports a database connection, and the newest run it returns is of 2026-08-16. The production database itself was not inspected | V for what the API returned |
 | Proxy price | USD 1.20 per GB is the provider's current 4 GB tier | V |
 | Proxy use | The crawler needs only gateway credentials; it never calls the provider's REST API (`crawler/proxy.py:92`). `TOROB_PROXY_COUNTRY` is loaded and never used | V |
 | Last local run | Ended normally with exit code 0. No failure on this machine explains why crawling stopped | V |
@@ -523,3 +523,11 @@ Recorded as given (D-024 to D-035). **O** = OWNER-REPORTED: stated by the owner 
 | Monitor run 1 | Two products reported as processed, no snapshot rows. Cause, date and actor unknown | V on the local database only |
 | Credential rotation | Proxy: NOT CONFIRMED. Database: NOT CONFIRMED. Both treated as not rotated | O |
 | Production database | Never inspected. Every database finding in this document describes the local copy | - |
+
+**Basis of three risks that are not about code**
+
+| Risk | Basis | Label |
+|---|---|---|
+| R-13 plain HTTP | The owner gives the dashboard address with `http` and no domain; nothing in the repository configures TLS | O |
+| R-14 import eligibility | Iranian press reports of 2025 and 2026 quote officials and trade bodies who contradict each other. No official text was obtained | Reported, not verified |
+| R-16 no demand data | No table, field or source in the code records searches, views or orders (sections 5 and 8) | V |

@@ -25,7 +25,7 @@ UI language is Persian, RTL. Code, comments, commits and docs are English.
 | `crawler/` | Fetches seller lists from a source, computes market stats | Synchronous (`curl_cffi`), writes Postgres through `db/sync.py` (psycopg2) |
 | `matcher/` | Maps catalog products to market listings | SKU extraction, scoring, confidence, review queue |
 | `api/` | FastAPI, async SQLAlchemy + asyncpg | Routers: market, products, margins, shipments, health |
-| `db/models/` | Single source of truth for the schema | Crawler and API share the same Postgres tables |
+| `db/models/` | Meant to be the single source of truth for the schema; incomplete today, see section 10 | Crawler and API share the same Postgres tables |
 | `frontend/` | React 18 + TS strict + Vite + Tailwind + TanStack Query | See `frontend/ARCHITECTURE.md` and `frontend/API_CONTRACT.md` |
 | `cli/`, `scripts/` | Entry points for cron (`cli.monitor`, `cli.bootstrap`) | |
 
@@ -91,7 +91,7 @@ A change is not done until lint, tests and build pass for every layer it touched
 - USD and USDT are not the same thing. Converting a USD invoice at a USDT rate is an assumption: state it, together with any settlement spread or fee, and store it with the result.
 - `Decimal` or integers only, no floats.
 - Every new money field names its unit: `_toman`, `_usd_cents`, `_toman_per_usdt`.
-- Legacy names mislead and are not copied into new code: `*_price_rial` holds Toman and `exchange_rate_rial` holds Toman per USDT. Neither is divided by 10. Code that still does so is listed in section 10.
+- Legacy names mislead and are not copied into new code: `*_price_rial` holds Toman and `exchange_rate_rial` holds Toman per USDT. Neither is divided by 10. `*_price_usd` columns hold **USD cents**. Code that breaks these rules is listed in section 10.
 
 **Snapshots are append-only.** `latest_prices` is the only mutable projection.
 
@@ -211,7 +211,7 @@ Checked against the code on 2026-12-29 at `a135d8c`. Evidence with line numbers 
 - The rate is Toman per USDT but is treated as Rial. `api/services/shipment_calculator.py` divides it by 10, so landed cost in Toman is 10 times too low. `crawler/currency.py` multiplies prices by 10, so stored `*_price_usd` values are 10 times too high. Existing tests assert the wrong results.
 - USD and USDT are treated as equal, with no stated assumption.
 - Rate provenance is lost: a monitor or fallback rate gets the current time and is later reported as `tabdeal-cached` (`api/services/exchange_rate.py`). Shipments ignore the source of their rate.
-- A finalized shipment is recalculated on every read with the newest rate and market price (`api/routers/shipments.py`). Its original result is not stored.
+- A finalized shipment is recalculated on every read with the newest rate and market price (`api/routers/shipments.py`). Finalizing stores the rate and the per-unit allocated and landed cost in USD; the Toman result, the market prices used and the margins are not stored.
 - Shipment "margin" is divided by landed cost, which is markup.
 - Floats in money paths: `api/services/exchange_rate.py`, `api/schemas/shipments.py`.
 - `*_price_rial` columns store Toman, and several UI labels say Rial. Store price is a string parsed on every request.
@@ -219,7 +219,7 @@ Checked against the code on 2026-12-29 at `a135d8c`. Evidence with line numbers 
 **Price position**
 - Shown as profit: `api/routers/margins.py`, the "حاشیه سود" page and `PriceComparisonCards` present `store price - market price` as margin with "سودآور / زیان".
 - A missing price is returned as 0, and a product without a market price is labelled a loss.
-- Computed in Python over the whole table on each request, in two routers.
+- Computed in Python on each request, in two routers: over the whole table always in `margins.py`, and in `products.py` unless `per_page` is sent.
 
 **Matching**
 - `matcher/confidence.py` auto-accepts `sku_prefix` matches and the monitor crawls them. The score-threshold branch exists but cannot be reached with today's weights.
@@ -238,8 +238,8 @@ Checked against the code on 2026-12-29 at `a135d8c`. Evidence with line numbers 
 
 **Access and security**
 - No authentication, no workspace scoping. CORS allows only GET while shipments use POST/PUT/DELETE.
-- Real credentials were published in tracked files and remain in git history. Rotation is not confirmed.
-- Default database passwords in code and Compose files; database ports published on all interfaces.
+- Real credentials are still in tracked files (`.env.example`, `docker/docker-compose.db.yml`, `tests/test_shipments_integration.py`) and in git history. Rotation is not confirmed.
+- Default database passwords in `db/base.py`, `db/sync.py` and `docker/docker-compose.yml`; database ports published on all interfaces.
 
 **Schema, build and operations**
 - Schema is created by `create_all` plus two raw SQL files; Alembic is installed but unused. Constraints that exist only in the SQL files make `db/models/` an incomplete source of truth.
