@@ -524,11 +524,11 @@ Recorded as given (D-024 to D-035). **O** = OWNER-REPORTED: stated by the owner 
 | Credential rotation | Proxy: NOT CONFIRMED. Database: NOT CONFIRMED. Both treated as not rotated | O |
 | Production database | Never inspected. Every database finding in this document describes the local copy | - |
 
-**Basis of risks that are not about code**
+**Basis of risks that are not about code** (A = assumed)
 
 | Risk | Basis | Label |
 |---|---|---|
-| R-13 HTTPS before login | Nothing in the repository configures TLS | V |
+| R-13 HTTPS before login | Nothing in the repository configures TLS; the server's own setup was not inspected | A |
 | R-19 one server | Assumed: the repository describes one host and local backups. The server was not inspected | A |
 | R-14 import eligibility | Iranian press reports of 2025 and 2026 quote officials and trade bodies who contradict each other. No official text was obtained, and the reports are not cited here | A |
 | R-16 no demand data | No table, field or source in the code records searches, views or orders (sections 5 and 8) | V |

@@ -20,7 +20,7 @@ Labels: V verified, O owner-reported, A assumed, B blocked.
 | R-10 | Proxy credentials were published in this repository | V | open | Rotation NOT CONFIRMED, treated as **not rotated** (D-034) | **Rotate** |
 | R-11 | Database password was published in this repository; whether production uses it is unknown | V / B | open | Rotation NOT CONFIRMED, treated as **not rotated** (D-034) | **Rotate** |
 | R-12 | No authentication or authorisation; private shipment operations are not separated from public data | V | open | Containment at the reverse proxy, then Phase 4 | Approve containment |
-| R-13 | A login must not go live before HTTPS does | A | open | HTTPS before login | Domain decision |
+| R-13 | A login must not go live before HTTPS does | A | open | HTTPS before login | Owner's input |
 | R-14 | Import eligibility of large appliances is unclear: press reports quote contradicting statements and no official text was obtained | A | open | Obtain the current official notice and tariff table | Customs broker |
 | R-15 | Sanctions exposure of suppliers, payment and shipping | A | open | Legal advice before any import recommendation | Lawyer |
 | R-16 | The product holds no demand data; seller counts could be mistaken for demand | V | open | Research; ask for store data | Data from Nabkade |

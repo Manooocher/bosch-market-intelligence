@@ -20,7 +20,7 @@ Phase 0. The owner approved the roadmap, the `CLAUDE.md` corrections and Tasks A
 
 ## Owner-reported
 
-- The server runs without Docker Compose; the crawler is off; no external client depends on the data.
+- An existing server runs the public dashboard; the crawler there is off; no external client depends on the data.
 - Credential rotation: proxy NOT CONFIRMED, database NOT CONFIRMED. Treated as not rotated.
 
 ## Blocked
