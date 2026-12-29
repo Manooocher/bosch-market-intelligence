@@ -4,7 +4,8 @@ These hit a REAL running uvicorn server + PostgreSQL over HTTP (as the app runs
 in production), rather than TestClient's in-process portal — avoiding asyncpg
 connection-reuse conflicts. A session fixture starts uvicorn on a test port.
 
-Run: python -m pytest tests/test_shipments_integration.py -v
+The database is the seeded test database named by TEST_DB_*, and the exchange rate is
+fixed (tests/support/stubbed_api.py). README, Testing, tells how to run them.
 """
 import os
 import socket
@@ -13,13 +14,16 @@ import sys
 import time
 
 import httpx
+import network_guard
 import pytest
+from seed_test_database import LIVE_RATE
 
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 BASE_PORT = 8010
+pytestmark = pytest.mark.integration
 
 
 def _free_port():
@@ -31,13 +35,13 @@ def _free_port():
 
 
 @pytest.fixture(scope="session")
-def server_url():
+def server_url(database_settings):
     port = _free_port()
     proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "api.main:app",
+        [sys.executable, "-m", "uvicorn", "stubbed_api:app", "--app-dir", "tests/support",
          "--host", "127.0.0.1", "--port", str(port), "--log-level", "warning"],
         cwd=str(ROOT),
-        env=dict(os.environ),
+        env={**os.environ, **database_settings},
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     base = f"http://127.0.0.1:{port}"
@@ -77,7 +81,7 @@ def _cleanup(server_url):
 
 
 @pytest.fixture(autouse=True)
-def cleanup(server_url):
+def cleanup(server_url, integration_database):
     _cleanup(server_url)
     yield
     _cleanup(server_url)
@@ -223,3 +227,14 @@ def test_cross_module_no_regression(client):
     assert client.get("/api/market/overview").status_code == 200
     assert client.get("/api/system/health").status_code == 200
     assert client.get(f"/api/products/{WASHER_TOROB}").status_code == 200
+
+
+def test_overview_uses_the_stubbed_rate(client):
+    overview = client.get("/api/market/overview").json()
+    assert (overview["usd_irt_rate"], overview["total_products"]) == (LIVE_RATE, 1)
+
+
+def test_guard_covers_the_server_process(client):
+    """The service swallows the error, so only the record shows that it tried."""
+    assert client.get("/test/real-rate").json() is None
+    assert network_guard.take_attempts() == ["rate.invalid"]

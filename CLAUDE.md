@@ -33,14 +33,17 @@ UI language is Persian, RTL. Code, comments, commits and docs are English.
 
 ```bash
 # backend
-pip install -r requirements.txt
-python -m pytest tests/ -v                 # test_shipments_integration needs a running Postgres
+pip install --require-hashes -r requirements.lock   # generated from requirements.txt, see README
+python -m pytest                           # integration tests need TEST_DB_*, see README, Testing
 uvicorn api.main:app --reload              # API on :8000
 
 # frontend
 cd frontend && npm install
 npm run dev          # Vite on :5173, proxies /api to :8000
 npm run lint && npm run test:run && npm run build
+
+# as CI runs them, isolated in Docker
+scripts/ci/python_tests.sh && scripts/ci/frontend_checks.sh
 ```
 
 A change is not done until lint, tests and build pass for every layer it touched. Paste the real command output in your summary; never describe tests as passing without running them.
@@ -243,9 +246,8 @@ Checked against the code on 2026-12-29 at `a135d8c`. Evidence with line numbers 
 **Schema, build and operations**
 - Schema is created by `create_all` plus two raw SQL files; Alembic is installed but unused. Constraints that exist only in the SQL files make `db/models/` an incomplete source of truth.
 - Two database access layers (async SQLAlchemy in the API, raw psycopg2 in the crawler). The API honours `DB_URL`, the crawler ignores it.
-- No CI. Integration tests write to whatever database is configured and can call the exchange-rate API. `requirements.txt` has no upper bounds and there is no lock file.
-- `docker/Dockerfile.api` copies `matcher/data/bosch_prefixes.json`, which does not exist (the file is in `data/`).
 - Backup retention does not work across days, and no restore has been tested.
+- `crawler/test_infrastructure.py` can also run without pytest (`python -m crawler.test_infrastructure`, or as a script with the repository on `PYTHONPATH`). It then bypasses the network and database guards and writes to the configured database. Run it only with pytest.
 - Catalogs are loaded from CSV files; there is no store adapter yet.
 - `README.md` still describes the SQLite-era layout and says the tool compares with purchase prices.
 
@@ -256,3 +258,6 @@ Checked against the code on 2026-12-29 at `a135d8c`. Evidence with line numbers 
 | Real credentials in tracked files | `tests/test_config_safety.py` | PR #2 |
 | Default database passwords in `db/` and the Compose files | `tests/test_config_safety.py`, `scripts/ci/check_compose.sh` | PR #2 |
 | Database and pgAdmin ports published on all interfaces | `tests/test_config_safety.py`, `scripts/ci/check_compose.sh` | PR #2 |
+| No CI, no lock file, API image copies a missing path | `.github/workflows/ci.yml` | PR #3 |
+| Integration tests write to any configured database | `tests/test_database_guard.py` | PR #3 |
+| Tests can call the exchange-rate API | `tests/test_network_guard.py`, `frontend/src/test/networkGuard.test.ts` | PR #3 |
