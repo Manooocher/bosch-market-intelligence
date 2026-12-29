@@ -5,6 +5,10 @@ Does NOT make any HTTP requests.
 """
 
 import sys
+
+if __name__ == "__main__":  # only pytest loads conftest.py, which holds the network and database guards
+    sys.exit("Not started: run it with python -m pytest crawler/test_infrastructure.py")
+
 import os
 import tempfile
 sys.stdout.reconfigure(encoding="utf-8")
@@ -200,18 +204,3 @@ def test_full_integration():
         print("  Full Integration: OK")
     finally:
         _cleanup(db_path)
-
-
-if __name__ == "__main__":
-    print("Crawler Infrastructure Integration Tests\n")
-    test_config()
-    test_fingerprint()
-    test_proxy_health()
-    test_proxy_manager()
-    test_circuit_breaker()
-    test_retry_policy()
-    test_error_classifier()
-    test_scheduler()
-    test_metrics()
-    test_full_integration()
-    print("\nAll tests passed!")
