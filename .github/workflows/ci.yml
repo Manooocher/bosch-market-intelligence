@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: scripts/ci/python_tests.sh
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: scripts/ci/frontend_checks.sh
+
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: scripts/ci/check_compose.sh
+      - name: The build context holds no .env, dependency folder, history or dump
+        run: |
+          mkdir -p venv frontend/node_modules
+          touch .env frontend/.env venv/x frontend/node_modules/x data/x.csv data/x.sqlite3 x.dump
+          printf 'FROM scratch\nCOPY . /\n' | docker build -q -f - -o "$RUNNER_TEMP/context" .
+          test -z "$(find "$RUNNER_TEMP/context" -name '.env*' -o -name venv -o -name node_modules -o -name .git -o -name 'x.*')"
+      - run: docker build -f docker/Dockerfile.api -t api:ci .
+      - name: The image holds the dictionary and imports the API, without network
+        run: >
+          docker run --rm --network none -e DB_PASSWORD=dummy_for_image_check api:ci python -c
+          "import api.main, json; print(len(json.load(open('data/bosch_prefixes.json', encoding='utf-8'))), 'entries')"
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      # Only the new commits: older history is known to hold published values (D-034).
+      - run: scripts/ci/secret_scan.sh "$BASE..$HEAD"
+
+  # The one check that branch protection requires.
+  ci-passed:
+    if: always()
+    needs: [python, frontend, docker, secrets]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: test "$RESULTS" = "success success success success"
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}

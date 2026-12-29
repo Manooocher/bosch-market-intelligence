@@ -72,6 +72,8 @@ cp .env.example .env
 
 ### Environment Variables
 
+`.env.example` lists every variable that the Python code and the Compose files read, and holds placeholders only. The frontend has its own variable, `VITE_API_URL`: see `frontend/README.md`. Copy `.env.example` to `.env`, which Git ignores, and put your values there. The repository is public: never write a real value into a tracked file.
+
 | Variable | Description | Required |
 |----------|-------------|----------|
 | `TOROB_PROXY_ENABLED` | Enable residential proxy | Yes |
@@ -79,16 +81,28 @@ cp .env.example .env
 | `TOROB_PROXY_PASS` | Proxy-Cheap password | Yes |
 | `TOROB_PROXY_COUNTRY` | Proxy country code (IR) | Yes |
 | `TABDEAL_API_URL` | Exchange rate API endpoint | Yes |
+| `DB_PASSWORD` | PostgreSQL password. There is no default: without it the crawler, the matcher and both Compose files stop with an error, and so does the API when `DB_URL` is not set | Yes |
+| `DB_USER` | PostgreSQL user. Set it: the default is `torob` in the code and in `docker-compose.yml`, but `torob_user` in `docker-compose.db.yml` | Recommended |
+| `DB_HOST`, `DB_PORT`, `DB_NAME` | Default `localhost`, `5432`, `torob_intel` | No |
+| `DB_URL` | Full address for the API only, used instead of all `DB_*` values. The crawler and the matcher ignore it and still need `DB_PASSWORD` | No |
+| `PGADMIN_PASSWORD` | pgAdmin password | Only for pgAdmin |
 
-### .env Example
+Use only letters, digits, `-`, `_` and `.` in `DB_PASSWORD` and `PGADMIN_PASSWORD`, and write them without quotes. Compose and the application read some other characters differently, for example `$` and quotes.
+
+### Database with Docker Compose
+
+The Compose files are in `docker/`, so Compose does not find the `.env` in the repository root by itself. Name it, from the repository root:
 
 ```bash
-TOROB_PROXY_ENABLED=true
-TOROB_PROXY_USER=your_username
-TOROB_PROXY_PASS=your_password_country-IR
-TOROB_PROXY_COUNTRY=IR
-TABDEAL_API_URL=https://api1.tabdeal.org/r/api/v1/depth?symbol=USDTIRT&limit=1
+docker compose --env-file .env -f docker/docker-compose.db.yml up -d       # PostgreSQL only
+docker compose --env-file .env -f docker/docker-compose.yml up -d db       # PostgreSQL of the full stack
+docker compose --env-file .env -f docker/docker-compose.yml up -d pgadmin  # pgAdmin on 127.0.0.1:5050
+scripts/ci/check_compose.sh                                                # validate both files, start nothing
 ```
+
+- A variable set in the shell wins over `.env`.
+- PostgreSQL and pgAdmin are published on `127.0.0.1` only. An existing container keeps its old port binding until it is recreated.
+- PostgreSQL uses `DB_USER` and `DB_PASSWORD` only when it creates a new volume. Changing `DB_PASSWORD` later does not change the password of an existing volume: change it in PostgreSQL first (`\password` in `psql`), then in `.env`.
 
 ## Quick Start
 
@@ -259,12 +273,36 @@ RestartSec=300
 WantedBy=multi-user.target
 ```
 
+## Testing
+
+With Docker, exactly as CI runs them (`.github/workflows/ci.yml`):
+
+```bash
+scripts/ci/python_tests.sh                 # unit, integration and crawler infrastructure tests
+scripts/ci/frontend_checks.sh              # ESLint, Vitest, TypeScript, production build
+scripts/ci/check_compose.sh                # both Compose files
+scripts/ci/secret_scan.sh origin/main..HEAD  # committed files and the commits of the branch
+```
+
+The first two work in two phases. The installation phase may use the package registries and runs no test. The test phase runs in containers that have no route to an external network.
+
+Without containers, `python -m pytest` and `npm run test:run` have only the guard inside the test process (`tests/support/network_guard.py`, `frontend/src/test/networkGuard.ts`). It stops an attempt to reach another host and fails the test, even when the code catches the error, but it does not see every attempt. In Python it covers Python sockets and host name lookups, `curl_cffi`, `libpq` (`psycopg2`) and Python child processes; in Vitest, connections through Node's `net`, which `fetch`, `XMLHttpRequest` and axios use. Other native programs, and Python started with `-I`, `-S` or `-E`, are stopped only by the network of the containers.
+
+Integration tests write to a database, so they accept only one whose name starts with `test_` or ends with `_test` and that `seed_test_database.py` has marked. They read `TEST_DB_*` from the shell, never `DB_*`, `DB_URL` or `.env`, and are skipped when it is not set:
+
+```bash
+export TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=55432 TEST_DB_NAME=market_test TEST_DB_USER=tester TEST_DB_PASSWORD=dummy_local
+docker run -d --rm --name market-test-db -p 127.0.0.1:55432:5432 -e POSTGRES_USER=tester \
+    -e POSTGRES_PASSWORD="$TEST_DB_PASSWORD" -e POSTGRES_DB=market_test postgres:15-alpine
+until docker exec market-test-db pg_isready -q -h 127.0.0.1; do sleep 1; done
+python tests/support/seed_test_database.py && python -m pytest
+```
+
+`requirements.txt` names the dependencies; CI and the API image install the exact versions in `requirements.lock`. After a change, regenerate it: `uv pip compile requirements.txt --universal --python-version 3.12 --generate-hashes -o requirements.lock` (add `--upgrade` for newer versions).
+
 ## Development
 
 ```bash
-# Run tests
-python -m pytest tests/ -v
-
 # Run matcher
 python -m matcher.main
 
