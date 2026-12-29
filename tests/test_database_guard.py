@@ -52,13 +52,21 @@ def test_application_settings_alone_fail_in_ci_and_skip_locally(path):
     assert local.returncode == 0 and "TEST_DB_* is not set" in local.stdout and "passed" not in local.stdout
 
 
-@pytest.mark.integration
-def test_unmarked_database_is_refused_and_not_changed(database_settings):
-    unmarked = {**database_settings, "DB_NAME": "unmarked_test"}  # good name, somebody's table, no marker
+@pytest.fixture
+def unmarked(database_settings):
+    """A second database, removed at the end also when the test fails."""
     server = database_guard.connect(database_settings)
     server.autocommit = True
-    server.cursor().execute("DROP DATABASE IF EXISTS unmarked_test")
+    drop = "DROP DATABASE IF EXISTS unmarked_test WITH (FORCE)"  # FORCE: a connection may still be open
+    server.cursor().execute(drop)
     server.cursor().execute("CREATE DATABASE unmarked_test")
+    yield {**database_settings, "DB_NAME": "unmarked_test"}  # good name, somebody's table, no marker
+    server.cursor().execute(drop)
+    server.close()
+
+
+@pytest.mark.integration
+def test_unmarked_database_is_refused_and_not_changed(unmarked):
     with database_guard.connect(unmarked) as other:
         other.cursor().execute("CREATE TABLE somebodys_data ()")
     for path in WRITING_TESTS:
