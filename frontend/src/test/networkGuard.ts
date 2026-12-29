@@ -4,6 +4,9 @@
 import net from 'node:net';
 import { afterEach } from 'vitest';
 
+// A proxy on this machine is loopback, and would forward requests to the outside unseen.
+for (const name of Object.keys(process.env)) if (/_proxy$/i.test(name)) delete process.env[name];
+
 const nextTurn = setImmediate; // the real one, also when a test uses fake timers
 const attempts: string[] = [];
 export const takeAttempts = () => attempts.splice(0);

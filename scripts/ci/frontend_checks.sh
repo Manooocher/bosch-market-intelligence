@@ -8,12 +8,12 @@ trap 'rm -rf "$WORK"' EXIT
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 git ls-files -z --cached --others --exclude-standard frontend | tar --null -T - -c | tar -x -C "$WORK"
 
-in_node() {  # in_node <network> <command>
+in_node() {  # in_node <network> <command>; with CI set, Vitest refuses a forgotten it.only
     echo "== $2"
-    docker run --rm --network "$1" --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$WORK/frontend:/app" -w /app "$NODE" sh -ec "$2"
+    docker run --rm --network "$1" --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=true -v "$WORK/frontend:/app" -w /app "$NODE" sh -ec "$2"
 }
 in_node bridge "npm ci --no-audit --no-fund"
 in_node none "npm run lint"
-in_node none "npm run test:run"
+in_node none "HTTP_PROXY=http://127.0.0.1:1 npm run test:run"  # the network guard must ignore the proxy
 in_node none "npx tsc -b"
 in_node none "npm run build"
