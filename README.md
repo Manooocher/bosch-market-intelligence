@@ -72,6 +72,8 @@ cp .env.example .env
 
 ### Environment Variables
 
+`.env.example` lists every variable and holds placeholders only. Copy it to `.env`, which Git ignores, and put your values there. The repository is public: never write a real value into a tracked file.
+
 | Variable | Description | Required |
 |----------|-------------|----------|
 | `TOROB_PROXY_ENABLED` | Enable residential proxy | Yes |
@@ -79,16 +81,28 @@ cp .env.example .env
 | `TOROB_PROXY_PASS` | Proxy-Cheap password | Yes |
 | `TOROB_PROXY_COUNTRY` | Proxy country code (IR) | Yes |
 | `TABDEAL_API_URL` | Exchange rate API endpoint | Yes |
+| `DB_PASSWORD` | PostgreSQL password. There is no default: without it the crawler, the matcher, the API and both Compose files stop with an error | Yes |
+| `DB_USER` | PostgreSQL user. Set it: the default is `torob` in the code and in `docker-compose.yml`, but `torob_user` in `docker-compose.db.yml` | Recommended |
+| `DB_HOST`, `DB_PORT`, `DB_NAME` | Default `localhost`, `5432`, `torob_intel` | No |
+| `DB_URL` | Full address for the API only, used instead of all `DB_*` values. The crawler and the matcher ignore it and still need `DB_PASSWORD` | No |
+| `PGADMIN_PASSWORD` | pgAdmin password | Only for pgAdmin |
 
-### .env Example
+Write a password with special characters in single quotes, and avoid `${` in it: Compose and the application read that differently.
+
+### Database with Docker Compose
+
+The Compose files are in `docker/`, so Compose does not find the `.env` in the repository root by itself. Name it, from the repository root:
 
 ```bash
-TOROB_PROXY_ENABLED=true
-TOROB_PROXY_USER=your_username
-TOROB_PROXY_PASS=your_password_country-IR
-TOROB_PROXY_COUNTRY=IR
-TABDEAL_API_URL=https://api1.tabdeal.org/r/api/v1/depth?symbol=USDTIRT&limit=1
+docker compose --env-file .env -f docker/docker-compose.db.yml up -d       # PostgreSQL only
+docker compose --env-file .env -f docker/docker-compose.yml up -d db       # PostgreSQL of the full stack
+docker compose --env-file .env -f docker/docker-compose.yml up -d pgadmin  # pgAdmin on 127.0.0.1:5050
+scripts/ci/check_compose.sh                                                # validate both files, start nothing
 ```
+
+- A variable set in the shell wins over `.env`.
+- PostgreSQL and pgAdmin are published on `127.0.0.1` only. An existing container keeps its old port binding until it is recreated.
+- PostgreSQL uses `DB_USER` and `DB_PASSWORD` only when it creates a new volume. Changing `DB_PASSWORD` later does not change the password of an existing volume: change it in PostgreSQL first (`\password` in `psql`), then in `.env`.
 
 ## Quick Start
 

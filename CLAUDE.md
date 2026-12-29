@@ -238,8 +238,7 @@ Checked against the code on 2026-12-29 at `a135d8c`. Evidence with line numbers 
 
 **Access and security**
 - No authentication, no workspace scoping. CORS allows only GET while shipments use POST/PUT/DELETE.
-- Real credentials are still in tracked files (`.env.example`, `docker/docker-compose.db.yml`, `tests/test_shipments_integration.py`) and in git history. Rotation is not confirmed.
-- Default database passwords in `db/base.py`, `db/sync.py` and `docker/docker-compose.yml`; database ports published on all interfaces.
+- Real credentials that were published in tracked files stay in git history. Rotation is not confirmed.
 
 **Schema, build and operations**
 - Schema is created by `create_all` plus two raw SQL files; Alembic is installed but unused. Constraints that exist only in the SQL files make `db/models/` an incomplete source of truth.
@@ -254,4 +253,6 @@ Checked against the code on 2026-12-29 at `a135d8c`. Evidence with line numbers 
 
 | Item | Test or check | Commit |
 |---|---|---|
-| (none yet) | | |
+| Real credentials in tracked files | `tests/test_config_safety.py` | PR #2 |
+| Default database passwords in `db/` and the Compose files | `tests/test_config_safety.py`, `scripts/ci/check_compose.sh` | PR #2 |
+| Database and pgAdmin ports published on all interfaces | `tests/test_config_safety.py`, `scripts/ci/check_compose.sh` | PR #2 |
