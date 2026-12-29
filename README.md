@@ -114,22 +114,45 @@ Alembic manages the schema (`db/migrations/`). Starting the API, the crawler or 
 alembic upgrade head
 ```
 
-**Adopt an existing database.** A database from before Alembic has the tables but no version. The code works with it as it is; `alembic upgrade` refuses it and changes nothing. **If it holds real data, the project owner has to approve these steps first.**
+**Adopt an existing database.** A database from before Alembic has the tables but no version. The code works with it as it is; `alembic upgrade` refuses it and changes nothing. **If it holds real data, the project owner has to approve these steps first.** Run them from the repository root in one `bash` or `zsh` shell, and close that shell afterwards.
 
-1. Make a backup: `pg_dump -Fc -f before-alembic.dump "$EXISTING"`.
-2. Run `alembic upgrade head` on a second, empty database, and compare the structures:
+1. Name the server, the database to adopt, and a second one that does not exist yet. The last line waits for the password, which is not shown and is part of no other line. The empty `DB_URL` is needed: without it Alembic follows a `DB_URL` in `.env`.
+
+   ```bash
+   export DB_URL= DB_HOST=localhost DB_PORT=5432 DB_USER=your_db_user
+   export PGHOST=$DB_HOST PGPORT=$DB_PORT PGUSER=$DB_USER
+   EXISTING=torob_intel NEW=schema_check
+   read -rs DB_PASSWORD && export DB_PASSWORD PGPASSWORD=$DB_PASSWORD
+   ```
+2. Make a backup, then build the second database. The backup holds real data: keep it in `data/backups/`, which Git ignores.
+
+   ```bash
+   mkdir -p data/backups &&
+     pg_dump -Fc -f data/backups/before-alembic.dump "${EXISTING:?}" &&
+     createdb "${NEW:?}" &&
+     DB_NAME=$NEW alembic upgrade head
+   ```
+3. Compare the structures:
 
    ```bash
    structure() { pg_dump --schema-only --no-owner --no-privileges "$1" | grep -vE '^(--|$|\\(un)?restrict )'; }
-   diff <(structure "$EXISTING") <(structure "$NEW")
+   ( set -o pipefail
+     old=$(structure "${EXISTING:?}") && new=$(structure "${NEW:?}") &&
+       grep -q '^CREATE TABLE' <<<"$old" &&
+       ! difference=$(diff <(echo "$old") <(echo "$new")) &&
+       echo "$difference" &&
+       grep -q '^> CREATE TABLE public.alembic_version ' <<<"$difference" &&
+       echo 'COMPARED: read every line above' ) || { echo 'FAILED: do not stamp'; false; }
    ```
 
-   Only the tables `alembic_version` and `migration_log` may differ. A different order of the columns is harmless. With any other difference, stop: a stamp would record a schema that is not there.
-3. Run `alembic stamp 0001` on the existing database. It adds the table `alembic_version` and nothing else.
+   `alembic_version` has to show up as new (`>`). An empty result or `FAILED` means that the comparison itself failed, for example because of a wrong port or the same database twice: do not stamp. Apart from `alembic_version`, only `migration_log` may differ (`<`). A different order of the columns is harmless. With any other difference, stop: a stamp would record a schema that is not there.
+4. Run `DB_NAME=${EXISTING:?} alembic stamp 0001`. It adds the table `alembic_version` and nothing else. Then remove the second database: `dropdb schema_check`.
 
 `alembic downgrade` below `0001` is refused, because it would drop all data.
 
 ## Quick Start
+
+A new, empty database needs `alembic upgrade head` before the first start: see [Database schema](#database-schema).
 
 ### 1. Bootstrap (Recovery)
 
@@ -273,6 +296,7 @@ pip install -r requirements.txt
 # Configure
 cp .env.example .env
 vim .env
+alembic upgrade head  # only for a new, empty database, before the first start: see "Database schema"
 
 # Set up cron (daily at 6 AM)
 chmod +x scripts/monitor.sh

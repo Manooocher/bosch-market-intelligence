@@ -45,6 +45,12 @@ def test_env_file_is_not_loaded(tmp_path):
     assert dotenv.load_dotenv(tmp_path / ".env") is False
 
 
+def test_alembic_of_the_seed_script_ignores_db_url(monkeypatch):
+    monkeypatch.setenv("DB_URL", "postgresql+asyncpg://dummy:dummy@127.0.0.1:1/somebodys_database")
+    result = seed_test_database.alembic(APPLICATION, "current", capture_output=True)  # nothing listens on port 1
+    assert result.stderr.splitlines()[0] == "Database: host 127.0.0.1, port 1, name market_test"
+
+
 @pytest.mark.parametrize("path", WRITING_TESTS)
 def test_application_settings_alone_fail_in_ci_and_skip_locally(path):
     in_ci, local = _pytest(path, **APPLICATION, **DB_URL, CI="true"), _pytest(path, **APPLICATION, **DB_URL)
