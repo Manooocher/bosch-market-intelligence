@@ -19,6 +19,10 @@ from db.base import Base, database_url, require_db_password
 
 load_dotenv()  # ensure .env is applied regardless of caller
 
+# Checked on import: the entry points import this module before validate_startup(), which would
+# report a missing password only as "PostgreSQL unreachable". The API does not import it.
+require_db_password()
+
 
 def pg_params() -> dict:
     """Connection parameters from environment (same defaults as db.base)."""
