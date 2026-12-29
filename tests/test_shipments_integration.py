@@ -37,7 +37,7 @@ def server_url():
         [sys.executable, "-m", "uvicorn", "api.main:app",
          "--host", "127.0.0.1", "--port", str(port), "--log-level", "warning"],
         cwd=str(ROOT),
-        env={**os.environ, "DB_PASSWORD": "SecurePassword123"},
+        env=dict(os.environ),
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     base = f"http://127.0.0.1:{port}"

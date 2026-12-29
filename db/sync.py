@@ -6,7 +6,7 @@ from db.base.py. This module provides a thin synchronous psycopg2 layer that
 talks to the SAME PostgreSQL tables defined by db.models, so the FastAPI
 (which reads Postgres) sees crawler/matcher writes directly — no bridge.
 
-DB credentials are read from the same DB_* env vars / DB_URL as db.base.
+DB credentials are read from the same DB_* env vars as db.base. DB_URL is not used here.
 """
 
 import os
@@ -14,6 +14,8 @@ import os
 from dotenv import load_dotenv
 import psycopg2
 import psycopg2.extras
+
+from db.base import Base, database_url, require_db_password
 
 load_dotenv()  # ensure .env is applied regardless of caller
 
@@ -25,7 +27,7 @@ def pg_params() -> dict:
         "port": int(os.getenv("DB_PORT", "5432")),
         "dbname": os.getenv("DB_NAME", "torob_intel"),
         "user": os.getenv("DB_USER", "torob"),
-        "password": os.getenv("DB_PASSWORD", "torob"),
+        "password": require_db_password(),
         "connect_timeout": 10,
     }
 
@@ -44,13 +46,9 @@ def dict_cursor(conn):
 def ensure_schema():
     """Create/verify all tables from db.models (idempotent)."""
     from sqlalchemy import create_engine
-    from db.base import Base
     import db.models  # noqa: F401  (registers all models)
 
-    p = pg_params()
-    dsn = (f"postgresql+psycopg2://{p['user']}:{p['password']}"
-           f"@{p['host']}:{p['port']}/{p['dbname']}")
-    engine = create_engine(dsn)
+    engine = create_engine(database_url("postgresql+psycopg2"))
     try:
         Base.metadata.create_all(engine)
     finally:
