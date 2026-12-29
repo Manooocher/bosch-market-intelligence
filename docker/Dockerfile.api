@@ -16,6 +16,7 @@ RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 COPY crawler/ crawler/
 COPY api/ api/
 COPY db/ db/
+COPY alembic.ini .
 COPY data/bosch_prefixes.json data/bosch_prefixes.json
 
 # Run the API

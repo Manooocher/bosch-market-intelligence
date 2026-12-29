@@ -3,7 +3,7 @@
 from db.base import Base
 from sqlalchemy import (
     Column, Integer, BigInteger, String, Text, Numeric, Boolean,
-    DateTime, ForeignKey, Index, func
+    CheckConstraint, DateTime, ForeignKey, Index, func, text
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.dialects.postgresql import JSONB
@@ -97,7 +97,7 @@ class LatestPrice(Base):
     torob_product_id = Column(String(255), nullable=False)
     sku = Column(String(50))
     title = Column(Text)
-    category = Column(String(255))
+    category = Column(Text)
     last_fetched_at = Column(DateTime(timezone=True))
     seller_count = Column(Integer, default=0)
     min_price_rial = Column(BigInteger, default=0)
@@ -236,10 +236,14 @@ class MatchingLog(Base):
 # ── Shipments (Phase 7) ─────────────────────────────────────────────────────
 class Shipment(Base):
     __tablename__ = "shipments"
+    __table_args__ = (
+        CheckConstraint("status IN ('draft', 'finalized')", name="chk_shipment_status"),
+        Index("idx_shipments_status", "status"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(Text, nullable=False)
-    status = Column(String(20), nullable=False, default="draft")
+    status = Column(Text, nullable=False, default="draft", server_default="draft")
     dollar_rate = Column(Numeric)
     notes = Column(Text)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
@@ -251,18 +255,22 @@ class Shipment(Base):
 
 class ShipmentItem(Base):
     __tablename__ = "shipment_items"
-    __table_args__ = (Index("idx_shipment_items_shipment", "shipment_id"),)
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="shipment_items_quantity_check"),
+        CheckConstraint("unit_purchase_price_usd >= 0", name="shipment_items_unit_purchase_price_usd_check"),
+        Index("idx_shipment_items_shipment", "shipment_id"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     shipment_id = Column(Integer, ForeignKey("shipments.id", ondelete="CASCADE"), nullable=False)
-    nabkade_product_id = Column(String(255))
-    torob_product_id = Column(String(255))
-    sku = Column(String(50))
+    nabkade_product_id = Column(Text)
+    torob_product_id = Column(Text)
+    sku = Column(Text)
     title = Column(Text, nullable=False)
-    quantity = Column(Integer, nullable=False, default=1)
+    quantity = Column(Integer, nullable=False, default=1, server_default=text("1"))
     unit_purchase_price_usd = Column(Numeric, nullable=False, default=0)
-    allocated_cost_usd = Column(Numeric, default=0)
-    landed_cost_usd = Column(Numeric, default=0)
+    allocated_cost_usd = Column(Numeric, default=0, server_default=text("0"))
+    landed_cost_usd = Column(Numeric, default=0, server_default=text("0"))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     shipment = relationship("Shipment", back_populates="items")
@@ -270,11 +278,18 @@ class ShipmentItem(Base):
 
 class ShipmentCost(Base):
     __tablename__ = "shipment_costs"
-    __table_args__ = (Index("idx_shipment_costs_shipment", "shipment_id"),)
+    __table_args__ = (
+        CheckConstraint(
+            "cost_type IN ('shipping', 'customs', 'insurance', 'warehouse', 'handling', 'other')",
+            name="chk_cost_type",
+        ),
+        CheckConstraint("amount_usd >= 0", name="shipment_costs_amount_usd_check"),
+        Index("idx_shipment_costs_shipment", "shipment_id"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     shipment_id = Column(Integer, ForeignKey("shipments.id", ondelete="CASCADE"), nullable=False)
-    cost_type = Column(String(50), nullable=False)  # shipping|customs|insurance|warehouse|handling|other
+    cost_type = Column(Text, nullable=False)
     description = Column(Text)
     amount_usd = Column(Numeric, nullable=False, default=0)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
