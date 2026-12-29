@@ -6,7 +6,6 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from db.base import init_db
 from api.routers import market, products, margins, health, shipments
 
 logger = logging.getLogger("api")
@@ -16,8 +15,6 @@ logger = logging.getLogger("api")
 async def lifespan(app: FastAPI):
     """Application startup and shutdown."""
     logger.info("Starting API server...")
-    await init_db()
-    logger.info("Database initialized")
     yield
     logger.info("Shutting down API server...")
 

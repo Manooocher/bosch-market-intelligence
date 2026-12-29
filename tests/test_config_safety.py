@@ -166,6 +166,18 @@ def test_missing_password_is_a_clear_error(code, db_url, password):
     assert [k for k, v in {**others, **db_url}.items() if v in result.stderr] == []
 
 
+# Runs `alembic current` up to the connection.
+ALEMBIC = """
+import psycopg2
+from alembic.config import main
+psycopg2.connect = MagicMock(side_effect=SystemExit)
+try:
+    main(["current"])
+except SystemExit:
+    seen = psycopg2.connect.call_args.kwargs
+"""
+
+
 @pytest.mark.parametrize("code", [
     """
 from db.base import engine
@@ -182,16 +194,11 @@ seen = psycopg2.connect.call_args.kwargs
 differing(DB_HOST=seen["host"], DB_PORT=seen["port"], DB_NAME=seen["dbname"],
           DB_USER=seen["user"], DB_PASSWORD=seen["password"])
 """,
-    """
-import sqlalchemy
-from db import sync
-sqlalchemy.create_engine = MagicMock()
-sync.ensure_schema()
-seen = sqlalchemy.make_url(sqlalchemy.create_engine.call_args.args[0])
-differing(DB_HOST=seen.host, DB_PORT=seen.port, DB_NAME=seen.database,
-          DB_USER=seen.username, DB_PASSWORD=seen.password)
+    ALEMBIC + """
+differing(DB_HOST=seen["host"], DB_PORT=seen["port"], DB_NAME=seen["dbname"],
+          DB_USER=seen["user"], DB_PASSWORD=seen["password"])
 """,
-], ids=["api", "crawler", "crawler-schema"])
+], ids=["api", "crawler", "alembic"])
 def test_settings_reach_the_connection_unchanged(code):
     result = _run(code, DB_SETTINGS)
     assert (result.returncode, result.stdout.strip()) == (0, "[]")
@@ -201,6 +208,46 @@ def test_db_url_alone_is_enough_for_the_api():
     code = "from db.base import engine; print(engine.url.render_as_string(False) == os.environ['DB_URL'])"
     result = _run(code, {"DB_URL": "postgresql+asyncpg://probe_user:dummy%40@127.0.0.1:6543/probe_name"})
     assert (result.returncode, result.stdout.strip()) == (0, "True")
+
+
+@pytest.mark.parametrize("env", [
+    DB_SETTINGS,
+    # With both, the API uses DB_URL, so Alembic must not follow DB_*.
+    {**DB_SETTINGS, "DB_HOST": "127.0.0.2",
+     "DB_URL": "postgresql+asyncpg://probe_user:dummy%40%3A%2F%2541%3F%23@127.0.0.1:6543/probe_name"},
+], ids=["db-variables", "db-url"])
+def test_alembic_uses_the_address_of_the_api_and_does_not_print_the_password(env):
+    result = _run(ALEMBIC + """
+from db.base import engine
+_, api = engine.dialect.create_connect_args(engine.url)
+print([api[name] == seen[name] for name in ("host", "port", "user", "password")], api["database"] == seen["dbname"])
+""", env)
+    assert (result.returncode, result.stdout.strip()) == (0, "[True, True, True, True] True")
+    assert result.stderr.strip() == "Database: host 127.0.0.1, port 6543, name probe_name"
+
+
+def test_a_failed_connection_of_alembic_does_not_print_the_password():
+    result = _run("from alembic.config import main; main(['current'])", {**DB_SETTINGS, "DB_PORT": "1"})
+    leaked = DB_SETTINGS["DB_PASSWORD"] in result.stdout + result.stderr
+    assert (result.returncode, leaked) == (1, False) and "port 1 failed" in result.stderr
+
+
+def test_no_application_code_creates_tables_outside_alembic():
+    assert [path.name for directory in APP_DIRS for path in (ROOT / directory).rglob("*.py")
+            if "create_all" in path.read_text(encoding="utf-8")] == []
+
+
+def test_api_starts_with_an_unreachable_database_and_opens_no_connection():
+    result = _run("""
+import asyncio, asyncpg
+from api.main import app
+asyncpg.connect = MagicMock(side_effect=OSError)
+async def start():
+    async with app.router.lifespan_context(app):  # what uvicorn runs before it accepts requests
+        print("started", asyncpg.connect.called)
+asyncio.run(start())
+""", {**DB_SETTINGS, "DB_PORT": "1"})
+    assert (result.returncode, result.stdout.strip()) == (0, "started False")
 
 
 def test_api_starts_with_db_url_alone_and_does_not_load_the_crawler_layer():

@@ -95,3 +95,15 @@ def test_unstamped_database_with_tables_is_refused_until_it_is_stamped(empty):
     assert status != 0 and "would drop all tables" in output
     assert (_structure(empty), _sql(empty, "SELECT name FROM shipments")) == (stamped, [("invented",)])
     assert _sql(empty, "SELECT version_num FROM alembic_version") == [("0001",)]
+
+
+def test_creating_the_stores_creates_no_table(empty):
+    from crawler.monitor_db import MonitorDB
+    from crawler.proxy_health import ProxyHealthStore
+    from matcher.store import WatchListStore
+
+    _sql(empty, f"CREATE TABLE {database_guard.MARKER} ()")
+    for store in (MonitorDB(), ProxyHealthStore(), WatchListStore("")):
+        assert store.conn.info.dbname == "migrations_test"
+        store.conn.close()
+    assert database_guard.tables(empty) == [database_guard.MARKER]

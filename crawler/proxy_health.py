@@ -48,7 +48,6 @@ class ProxyHealthStore:
 
     def __init__(self, db_path=None):
         # db_path kept for backward-compat signature; ignored (Postgres now).
-        sync.ensure_schema()
         self.conn = sync.connect()
 
     def _now(self) -> datetime:

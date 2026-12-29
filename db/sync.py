@@ -15,7 +15,7 @@ from dotenv import load_dotenv
 import psycopg2
 import psycopg2.extras
 
-from db.base import Base, database_url, require_db_password
+from db.base import require_db_password
 
 load_dotenv()  # ensure .env is applied regardless of caller
 
@@ -45,15 +45,3 @@ def connect():
 
 def dict_cursor(conn):
     return conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-
-
-def ensure_schema():
-    """Create/verify all tables from db.models (idempotent)."""
-    from sqlalchemy import create_engine
-    import db.models  # noqa: F401  (registers all models)
-
-    engine = create_engine(database_url("postgresql+psycopg2"))
-    try:
-        Base.metadata.create_all(engine)
-    finally:
-        engine.dispose()
