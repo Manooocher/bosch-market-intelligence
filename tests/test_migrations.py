@@ -83,7 +83,8 @@ def test_unstamped_database_with_tables_is_refused_until_it_is_stamped(empty):
     before = _structure(empty)
 
     status, output = _run(empty, "upgrade", "head")
-    assert status != 0 and "Nothing was changed" in output and "alembic stamp 0001" in output
+    assert status != 0 and "no Alembic version. Nothing was changed. See README.md, 'Adopt an existing" in output
+    assert "alembic stamp" not in output
     assert (_structure(empty), _sql(empty, "SELECT name FROM shipments")) == (before, [("invented",)])
 
     for arguments in (["stamp", "0001"], ["upgrade", "head"]):

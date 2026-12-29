@@ -35,7 +35,7 @@ UI language is Persian, RTL. Code, comments, commits and docs are English.
 # backend
 pip install --require-hashes -r requirements.lock   # generated from requirements.txt, see README
 python -m pytest                           # integration tests need TEST_DB_*, see README, Testing
-alembic upgrade head                       # new database; for an existing one see README, Database schema
+alembic upgrade head                       # new database; never one from before Alembic, see README, Database schema
 uvicorn api.main:app --reload              # API on :8000
 
 # frontend

@@ -20,8 +20,7 @@ def upgrade():
     if TABLES.intersection(sa.inspect(op.get_bind()).get_table_names()):
         raise CommandError(
             "this database already has the tables of the application, but no Alembic version. Nothing was changed. "
-            "To adopt it, follow README.md, 'Adopt an existing database': make a backup, compare the structure, "
-            "then run `alembic stamp 0001`."
+            "See README.md, 'Adopt an existing database'."
         )
 
     op.create_table(
