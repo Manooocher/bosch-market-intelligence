@@ -2,9 +2,15 @@
 # Secret scan of the committed files and, with a range such as origin/main..HEAD, of the added commits.
 # Older history is not scanned: it is known to hold published values (docs/cto/DECISIONS.md, D-034).
 set -euo pipefail
+# Hooks and `git rebase --exec` export GIT_DIR: every git command below would use the caller's repository.
+unset $(git rev-parse --local-env-vars)
+
+case "${1-}" in  # git reads an empty side as HEAD: `..<sha>` could count 0 commits and pass
+    ..* | *..) echo "FAIL: the range '$1' has an empty side; expected <base>..<head>" >&2; exit 2 ;;
+esac
 
 GITLEAKS=zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
-WORK="$(mktemp -d)"
+WORK="$(realpath "$(mktemp -d)")"
 trap 'rm -rf "$WORK"' EXIT
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
@@ -53,8 +59,13 @@ found="$(grep -o '"StartLine": [0-9]*' <<< "$report" | sort -u | grep -o '[0-9]*
 echo "ok: $planted of $planted found, output redacted"
 
 echo "== Self-test: a value that one commit adds and the next one removes is found, also from a git worktree"
-git init -q "$WORK/repo"
-commit() { git -C "$WORK/repo" -c user.name=test -c user.email=test@example.invalid commit -q --no-verify --no-gpg-sign "$@"; }
+own="$WORK/repo/.git"
+git --git-dir="$own" init -q "$WORK/repo"
+commit() {  # only into the repository made above, never into the one that calls this script
+    [ "$(git -C "$WORK/repo" rev-parse --path-format=absolute --git-dir --git-common-dir)" = "$own"$'\n'"$own" ] ||
+        { echo "FAIL: the self-test would commit outside its own folder" >&2; exit 1; }
+    git -C "$WORK/repo" -c user.name=test -c user.email=test@example.invalid commit -q --no-verify --no-gpg-sign "$@"
+}
 commit --allow-empty -m start
 cp "$WORK/self-test/planted.txt" "$WORK/repo" && git -C "$WORK/repo" add . && commit -m add
 added="$(git -C "$WORK/repo" rev-parse HEAD)"
