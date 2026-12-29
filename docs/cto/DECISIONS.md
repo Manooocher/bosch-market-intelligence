@@ -144,3 +144,17 @@ Rejected: merging the first two without CI. That needs an exception to `CLAUDE.m
 **D-037 | 2026-12-29 | CTO**
 Reconciliation of the old and new roadmaps. Sixteen items of the previous roadmap were not covered by the approved one. They are listed at the end of `ROADMAP.md` as unscheduled instead of being dropped.
 `PLANS.md` (D-022) and `docs/research/` are working files, not canonical documents, and stay unpublished until the owner asks for them. The canonical documents do not depend on them.
+
+**D-038 | 2026-12-29 | CTO**
+The documentation, Task A and Task B are accepted. Written record of the verdicts, because all roles share one GitHub account and GitHub shows no review:
+
+| Change | Pull request | Commit approved by the reviewer and accepted by the CTO |
+|---|---|---|
+| Documentation | #1 | `b007665` |
+| Task A | #2 | `47cfef5` |
+| Task B | #3 | `0642e5f` |
+| Stacked merges (D-036) | #2, #1 | `36cf4e7`, `85e5a64`: same tree as `0642e5f` |
+
+Merged into `main` as `8d7c25b`; CI run 52600959455 on that commit is green in all five jobs.
+Accepted limits: the secret scan misses some unusual spellings (R-28), and the guards inside the test process do not stop native programs other than `curl_cffi` and `libpq`; those are stopped only by the container network.
+Work stops here (D-035).

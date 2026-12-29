@@ -23,11 +23,11 @@ Phase 2 is research and needs no code, so it may run beside Phases 0 and 1. All 
 
 ## Phase 0 — Security and containment
 
-- [ ] No real credential in any tracked file; a missing database password is a clear error (Task A).
-- [ ] Database and administration ports in the Compose files bind to loopback only (Task A).
-- [ ] CI runs on every push: Python tests on a seeded throwaway database, crawler infrastructure tests, frontend lint, tests, type check and build, Docker build, secret scan (Task B).
-- [ ] Test execution has no route to an external network, and a test proves it (Task B).
-- [ ] Destructive tests refuse to run on a database that is not marked as a test database (Task B).
+- [x] No real credential in any tracked file; a missing database password is a clear error (Task A). *`tests/test_config_safety.py`, `scripts/ci/secret_scan.sh`; `8d7c25b`*
+- [x] Database and administration ports in the Compose files bind to loopback only (Task A). *`scripts/ci/check_compose.sh`; `8d7c25b`*
+- [x] CI runs on every push: Python tests on a seeded throwaway database, crawler infrastructure tests, frontend lint, tests, type check and build, Docker build, secret scan (Task B). *Runs on every pull request and every push to `main`; run 52600959455 on `8d7c25b`*
+- [x] Test execution has no route to an external network, and a test proves it (Task B). *`tests/test_network_guard.py`; `8d7c25b`*
+- [x] Destructive tests refuse to run on a database that is not marked as a test database (Task B). *`tests/test_database_guard.py`; `8d7c25b`*
 - [ ] `main` accepts no merge without green CI and review (owner's setting).
 - [ ] Proxy credentials rotated at the provider (owner). Until verified: not rotated.
 - [ ] The database password in production differs from the published one; Postgres is not reachable from outside the server.
