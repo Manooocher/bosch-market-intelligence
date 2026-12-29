@@ -4,7 +4,7 @@ Last updated: 2026-12-29, third CTO session. Describes `main` at `8d7c25b`.
 
 ## Phase
 
-Phase 0: 5 of 15 exit criteria met. **Work is stopped** and waits for the owner (D-035).
+Phase 0: 4 of 15 exit criteria met. **Work is stopped** and waits for the owner (D-035).
 
 | Step | State |
 |---|---|
@@ -19,7 +19,10 @@ Phase 0: 5 of 15 exit criteria met. **Work is stopped** and waits for the owner 
 - No published credential is left in a tracked file. They remain in git history.
 - `main` is **not protected**: no branch protection and no ruleset.
 - No financial, matching, snapshot or missing-data defect is fixed. Existing tests still assert the wrong currency unit.
-- Nothing was deployed. Neither the server nor any database with real data was changed.
+
+## Stated by the CTO, not independently checked
+
+- Nothing was deployed, and neither the server nor a database with real data was changed in this work.
 
 ## Owner-reported
 
@@ -34,14 +37,16 @@ Phase 0: 5 of 15 exit criteria met. **Work is stopped** and waits for the owner 
 
 ## Waiting on the owner
 
-1. Protect `main`: pull request required, `ci-passed` required, no bypass, no force push. GitHub cannot enforce a review while every role uses one account; the verdicts are recorded in `DECISIONS.md` instead.
+1. Protect `main`: pull request required, `ci-passed` required, no bypass, no force push. While every role uses one account, GitHub cannot enforce the review, so the Phase 0 criterion "green CI and review" needs a second account or new wording.
 2. Rotate the proxy and database credentials.
 3. Authorise Task C.
-4. Later: Phase 4 asks for cross-workspace tests, but workspaces arrive in Phase 5. One of the two must move.
+4. Decide on a small fix for the direct run of `crawler/test_infrastructure.py`, which bypasses the test-database guard (R-23).
+5. Later: Phase 4 asks for cross-workspace tests, but workspaces arrive in Phase 5. One of the two must move.
 
 ## Before any deploy
 
-- `DB_PASSWORD` has no default. The crawler and matcher need it, also when `DB_URL` is set; the API needs one of the two. It is the plain password, not percent-encoded.
+- `DB_PASSWORD` has no default. Docker Compose, the crawler and the matcher need it, also when `DB_URL` is set; only the API started without Compose accepts `DB_URL` alone. It is the plain password, not percent-encoded.
+- An existing container keeps its old port binding until it is recreated, and a new `DB_PASSWORD` does not change an existing volume (R-29; `README.md`).
 
 ## Next task
 

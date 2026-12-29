@@ -156,5 +156,10 @@ The documentation, Task A and Task B are accepted. Written record of the verdict
 | Stacked merges (D-036) | #2, #1 | `36cf4e7`, `85e5a64`: same tree as `0642e5f` |
 
 Merged into `main` as `8d7c25b`; CI run 52600959455 on that commit is green in all five jobs.
-Accepted limits: the secret scan misses some unusual spellings (R-28), and the guards inside the test process do not stop native programs other than `curl_cffi` and `libpq`; those are stopped only by the container network.
+Accepted limits:
+- The secret scan misses common forms of a password, above all short, guessable ones (R-28). A green scan does not prove that a change has no credential.
+- The guards inside the test process do not stop native programs other than `curl_cffi` and `libpq`, nor Python started with `-I`, `-S` or `-E`. Only the container network stops those.
+- A direct run of `crawler/test_infrastructure.py`, without pytest, bypasses both guards and writes to the configured database (R-23). The matching Phase 0 criterion stays open.
+- CI runs on every push to a pull request and every push to `main`, not on a branch without a pull request. The CTO counts the criterion "CI runs on every push" as met on that reading; the owner may reject it.
+
 Work stops here (D-035).
