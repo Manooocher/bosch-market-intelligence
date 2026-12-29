@@ -161,5 +161,6 @@ Accepted limits:
 - The guards inside the test process do not stop native programs other than `curl_cffi` and `libpq`, nor Python started with `-I`, `-S` or `-E`. Only the container network stops those.
 - A direct run of `crawler/test_infrastructure.py`, without pytest, bypasses both guards and writes to the configured database (R-23). The matching Phase 0 criterion stays open.
 - CI runs on every push to a pull request and every push to `main`, not on a branch without a pull request. The CTO counts the criterion "CI runs on every push" as met on that reading; the owner may reject it.
+- Tests have no route to an external network only inside the test containers that CI uses. The CTO counts the criterion "no route to an external network" as met on that reading; the owner may reject it.
 
 Work stops here (D-035).
