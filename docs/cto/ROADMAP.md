@@ -122,14 +122,18 @@ Starts only after the owner accepts Phase 4.
 
 Not dropped and not yet placed in a phase. The owner decides where each belongs.
 
+- Price position replaces "margin" in the API and types too, not only on the pages.
 - Store price is stored as an integer.
 - Match coverage is computed and shown.
 - The review queue has a UI.
 - The raw source payload is stored with each fetch.
 - A labelled set of 100-200 catalog-to-market pairs tests the matcher.
 - The scheduler spends a daily request budget per source by priority tier.
+- A Postgres backup is taken every day.
 - Median-shift alert: 10% within 48 hours, with the currency change stored beside it (D-008).
 - Pilot of 4-5 clients, each with coverage shown and measured cost (D-012).
+- Current data is migrated as workspace 1 and niche 1.
+- A store adapter tries structured data before HTML.
 - Standalone stores that are on no aggregator (D-010).
 - Shops de-duplicated across sources, so that one shop seen on two aggregators is one offer (D-004).
 - Dedicated VPS after the pilot (D-012).

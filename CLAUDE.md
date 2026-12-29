@@ -219,7 +219,7 @@ Checked against the code on 2026-12-29 at `a135d8c`. Evidence with line numbers 
 **Price position**
 - Shown as profit: `api/routers/margins.py`, the "حاشیه سود" page and `PriceComparisonCards` present `store price - market price` as margin with "سودآور / زیان".
 - A missing price is returned as 0, and a product without a market price is labelled a loss.
-- Computed in Python on each request, in two routers: over the whole table always in `margins.py`, and in `products.py` unless `per_page` is sent.
+- Computed in Python on each request, in two routers: over all matching rows always in `margins.py`, and in `products.py` unless `per_page` is sent.
 
 **Matching**
 - `matcher/confidence.py` auto-accepts `sku_prefix` matches and the monitor crawls them. The score-threshold branch exists but cannot be reached with today's weights.

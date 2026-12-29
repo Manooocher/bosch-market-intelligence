@@ -34,3 +34,4 @@ Phase 0. The owner approved the roadmap, the `CLAUDE.md` corrections and Tasks A
 1. Rotate the proxy and database credentials.
 2. Protect `main` once CI is green.
 3. Authorise Task C.
+4. Later: Phase 4 asks for cross-workspace tests, but workspaces arrive in Phase 5. One of the two must move.

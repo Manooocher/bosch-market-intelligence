@@ -507,6 +507,7 @@ Commit `a135d8c` ("new level") was pushed after the inspection above. It adds on
 | Last local run | Ended normally with exit code 0. No failure on this machine explains why crawling stopped | V |
 | GitHub | Secret scanning and push protection are on, with 0 alerts, although real values are published | V |
 | `cto-pack/`, `.claude/cto/` (section 14) | Merged and removed, D-022 | V |
+| Redaction | Item 3 under "The rate is Toman" in section 4 was shortened to remove shipment ratios. It is the only finding edited in place | V |
 
 ## Addendum, 2026-12-29, owner's answers
 
@@ -515,8 +516,7 @@ Recorded as given (D-024 to D-035). **O** = OWNER-REPORTED: stated by the owner 
 | Topic | Statement | Label |
 |---|---|---|
 | Rate unit | The stored rate is Toman per USDT. Closes the open item "Tabdeal's own definition" as an owner decision; the exchange still documents no unit | O, consistent with V above |
-| Server | An existing VPS serves the public dashboard on its IP address; no domain is configured | O; the page answering is V |
-| Server | Docker Compose is not running there and the crawler is off | O |
+| Server | An existing server runs the public dashboard; the crawler there is off. Details are kept out of this public file | O |
 | Customers | No external client is known to decide anything from the platform. Public access is not evidence of use | O |
 | Shipment margins | No purchase, import, pricing or sales decision was based on them. The results are still unreliable | O |
 | Crawling | Stopped after 2026-08-16. The owner names missing Proxy-Cheap integration; the technical cause is not confirmed | O |
@@ -524,10 +524,11 @@ Recorded as given (D-024 to D-035). **O** = OWNER-REPORTED: stated by the owner 
 | Credential rotation | Proxy: NOT CONFIRMED. Database: NOT CONFIRMED. Both treated as not rotated | O |
 | Production database | Never inspected. Every database finding in this document describes the local copy | - |
 
-**Basis of three risks that are not about code**
+**Basis of risks that are not about code**
 
 | Risk | Basis | Label |
 |---|---|---|
-| R-13 plain HTTP | The owner gives the dashboard address with `http` and no domain; nothing in the repository configures TLS | O |
-| R-14 import eligibility | Iranian press reports of 2025 and 2026 quote officials and trade bodies who contradict each other. No official text was obtained | Reported, not verified |
+| R-13 HTTPS before login | Nothing in the repository configures TLS | V |
+| R-19 one server | Assumed: the repository describes one host and local backups. The server was not inspected | A |
+| R-14 import eligibility | Iranian press reports of 2025 and 2026 quote officials and trade bodies who contradict each other. No official text was obtained, and the reports are not cited here | A |
 | R-16 no demand data | No table, field or source in the code records searches, views or orders (sections 5 and 8) | V |

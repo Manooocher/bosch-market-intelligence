@@ -20,13 +20,13 @@ Labels: V verified, O owner-reported, A assumed, B blocked.
 | R-10 | Proxy credentials were published in this repository | V | open | Rotation NOT CONFIRMED, treated as **not rotated** (D-034) | **Rotate** |
 | R-11 | Database password was published in this repository; whether production uses it is unknown | V / B | open | Rotation NOT CONFIRMED, treated as **not rotated** (D-034) | **Rotate** |
 | R-12 | No authentication or authorisation; private shipment operations are not separated from public data | V | open | Containment at the reverse proxy, then Phase 4 | Approve containment |
-| R-13 | Plain HTTP: any login added now could be read in transit | O | open | HTTPS before login | Domain decision |
+| R-13 | A login must not go live before HTTPS does | A | open | HTTPS before login | Domain decision |
 | R-14 | Import eligibility of large appliances is unclear: press reports quote contradicting statements and no official text was obtained | A | open | Obtain the current official notice and tariff table | Customs broker |
 | R-15 | Sanctions exposure of suppliers, payment and shipping | A | open | Legal advice before any import recommendation | Lawyer |
 | R-16 | The product holds no demand data; seller counts could be mistaken for demand | V | open | Research; ask for store data | Data from Nabkade |
 | R-17 | Proxy cost unknown: bytes never recorded | V | open | Record bytes, then canary | Canary approval |
 | R-18 | Iran exits, traffic expiry and remaining balance at the provider unknown | B | open | Owner checks the provider dashboard | Yes |
-| R-19 | Single server for app, database and backups | O | open | Off-site backup first; redundancy later | Cost approval |
+| R-19 | App, database and backups probably share one server; not inspected | A | open | Off-site backup first; redundancy later | Cost approval |
 | R-20 | Backups are never pruned correctly; no restore has been tested | V | open | Restore test in Phase 0 | Access |
 | R-21 | No CI; `main` unprotected; no matcher tests | V | open | Task B; then branch protection | Branch setting |
 | R-22 | Schema is created at start-up, not by migrations; models and live schema differ | V | open | Alembic baseline | No |

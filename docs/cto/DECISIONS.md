@@ -136,10 +136,11 @@ Execution authorised: documentation, then Task A (environment and database confi
 After A and B the work **stops**. Task C (currency, identity, snapshots, missing data; one pull request per risk) starts only when the owner explicitly confirms in the conversation that CI is green on `main`, `main` is protected, and Task C is authorised.
 
 **D-036 | 2026-12-29 | CTO**
-Nothing is merged into `main` before CI exists and is green. The three pull requests are stacked: documentation, on it Task A, on it Task B. They are reviewed one by one and merged from the top down: B into A's branch, then A into the documentation branch, then that into `main`. Each merge brings the workflow with it, so each pull request has its own green run on its latest commit before it is merged. Merge commits are used, not squash, to keep file history.
+Nothing is merged into `main` before CI exists and is green. The three pull requests are stacked: documentation, on it Task A, on it Task B. They are reviewed one by one and merged from the top down: B into A's branch, then A into the documentation branch, then that into `main`. Each merge brings the workflow with it, so each pull request has its own green run on its latest commit before it is merged. Each merge also creates a new head, so the reviewer approves that head again, after confirming that its files equal the ones already approved and nothing else was added. Merge commits are used, not squash, to keep file history.
+The last pull request therefore carries all three changes into `main`. Each concern still has its own pull request, diff and review; the last steps only move approved commits and add no edits, so nobody changes CI, tests and code together to make a check pass.
 Reason: secret scanning cannot pass before Task A, and Task A has no CI before Task B.
 Rejected: merging the first two without CI. That needs an exception to `CLAUDE.md` section 8 and to the release role, which only the owner can give.
 
 **D-037 | 2026-12-29 | CTO**
-Reconciliation of the old and new roadmaps. Twelve items of the previous roadmap were not covered by the approved one. They are listed at the end of `ROADMAP.md` as unscheduled instead of being dropped.
+Reconciliation of the old and new roadmaps. Sixteen items of the previous roadmap were not covered by the approved one. They are listed at the end of `ROADMAP.md` as unscheduled instead of being dropped.
 `PLANS.md` (D-022) and `docs/research/` are working files, not canonical documents, and stay unpublished until the owner asks for them. The canonical documents do not depend on them.
