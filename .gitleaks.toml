@@ -1,0 +1,27 @@
+# Used by scripts/ci/secret_scan.sh. The rules below add short, guessable passwords, which the default
+# rules miss, also in comments. Allowed: your_..., change_me_..., dummy..., ${VAR}, ${VAR:?...}, ${VAR:-},
+# {python.expression}.
+[extend]
+useDefault = true
+
+[[allowlists]]
+regexes = ['''^(your|change_me)_\w+$''', '''^dummy''', '''^\$\{\w+(\}|:\?|:-\})''', '''^\{[\w.]+\}$''']
+
+[[allowlists]]
+description = "Invented values in the test of the placeholder check"
+targetRules = ["assigned-credential", "quoted-credential", "credential-in-url"] # without it, AND is ignored
+condition = "AND"
+paths = ['''^(.*/)?tests/test_config_safety\.py$''']
+regexes = ['''^(abc123|seen(\.password)?)$''']
+
+[[rules]]
+id = "assigned-credential" # NAME=value or NAME: value, quoted or not
+regex = '''\b[A-Z][A-Z0-9_]*(?:PASS|PASSWORD|SECRET|TOKEN|API_KEY)["']?\s*[:=]\s*["']?([^\s"'`<>()\[\]%]{4,})'''
+
+[[rules]]
+id = "quoted-credential" # password = 'value', getenv('X_PASSWORD', 'value')
+regex = '''(?i)\b\w*(?:pass|passwd|password|secret|token|api_?key)["']?\s*[:=,]\s*["']([^\s"']{4,})["']'''
+
+[[rules]]
+id = "credential-in-url" # scheme://user:password@host
+regex = '''://[^\s/:@"']+:([^\s/@"']{4,})@'''
