@@ -144,3 +144,23 @@ Rejected: merging the first two without CI. That needs an exception to `CLAUDE.m
 **D-037 | 2026-12-29 | CTO**
 Reconciliation of the old and new roadmaps. Sixteen items of the previous roadmap were not covered by the approved one. They are listed at the end of `ROADMAP.md` as unscheduled instead of being dropped.
 `PLANS.md` (D-022) and `docs/research/` are working files, not canonical documents, and stay unpublished until the owner asks for them. The canonical documents do not depend on them.
+
+**D-038 | 2026-12-29 | CTO**
+The documentation, Task A and Task B are accepted. Written record of the verdicts, because all roles share one GitHub account and GitHub shows no review:
+
+| Change | Pull request | Commit approved by the reviewer and accepted by the CTO |
+|---|---|---|
+| Documentation | #1 | `b007665` |
+| Task A | #2 | `47cfef5` |
+| Task B | #3 | `0642e5f` |
+| Stacked merges (D-036) | #2, #1 | `36cf4e7`, `85e5a64`: same tree as `0642e5f` |
+
+Merged into `main` as `8d7c25b`; CI run 52600959455 on that commit is green in all five jobs.
+Accepted limits:
+- The secret scan misses common forms of a password, above all short, guessable ones (R-28). A green scan does not prove that a change has no credential.
+- The guards inside the test process do not stop native programs other than `curl_cffi` and `libpq`, nor Python started with `-I`, `-S` or `-E`. Only the container network stops those.
+- A direct run of `crawler/test_infrastructure.py`, without pytest, bypasses both guards and writes to the configured database (R-23). The matching Phase 0 criterion stays open.
+- CI runs on every push to a pull request and every push to `main`, not on a branch without a pull request. The CTO counts the criterion "CI runs on every push" as met on that reading; the owner may reject it.
+- Tests have no route to an external network only inside the test containers that CI uses. The CTO counts the criterion "no route to an external network" as met on that reading; the owner may reject it.
+
+Work stops here (D-035).

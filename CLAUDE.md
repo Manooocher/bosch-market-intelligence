@@ -253,11 +253,11 @@ Checked against the code on 2026-12-29 at `a135d8c`. Evidence with line numbers 
 
 **Resolved**
 
-| Item | Test or check | Commit |
+| Item | Test or check | Pull request, commit |
 |---|---|---|
-| Real credentials in tracked files | `tests/test_config_safety.py` | PR #2 |
-| Default database passwords in `db/` and the Compose files | `tests/test_config_safety.py`, `scripts/ci/check_compose.sh` | PR #2 |
-| Database and pgAdmin ports published on all interfaces | `tests/test_config_safety.py`, `scripts/ci/check_compose.sh` | PR #2 |
-| No CI, no lock file, API image copies a missing path | `.github/workflows/ci.yml` | PR #3 |
-| Integration tests write to any configured database | `tests/test_database_guard.py` | PR #3 |
-| Tests can call the exchange-rate API | `tests/test_network_guard.py`, `frontend/src/test/networkGuard.test.ts` | PR #3 |
+| Real credentials in tracked files | `tests/test_config_safety.py` | PR #2, `47cfef5` |
+| Default database passwords in `db/` and the Compose files | `tests/test_config_safety.py`, `scripts/ci/check_compose.sh` | PR #2, `47cfef5` |
+| Database and pgAdmin ports published on all interfaces | `tests/test_config_safety.py`, `scripts/ci/check_compose.sh` | PR #2, `47cfef5` |
+| No CI, no lock file, API image copies a missing path | `.github/workflows/ci.yml` | PR #3, `0642e5f` |
+| Integration tests write to any configured database | `tests/test_database_guard.py` | PR #3, `0642e5f` |
+| Tests can call the exchange-rate API | `tests/test_network_guard.py`, `frontend/src/test/networkGuard.test.ts` | PR #3, `0642e5f` |
