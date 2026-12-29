@@ -22,6 +22,18 @@ for _name in [n for n in os.environ if n.startswith(("DB_", "PG", "TOROB_", "TAB
 os.environ.update(DB_HOST="127.0.0.1", DB_PORT="1", DB_PASSWORD="dummy_for_unit_tests")
 
 
+def pytest_addoption(parser):
+    parser.addoption("--no-skips", action="store_true", help="a skipped test makes the run fail, as in CI")
+
+
+def pytest_sessionfinish(session):
+    """Also counts a file that is skipped as a whole. A strict xfail is not a skip."""
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    if session.config.getoption("--no-skips") and reporter.stats.get("skipped"):
+        reporter.write_line("\nFAIL: a test was skipped, and --no-skips is set", red=True)
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_call():
     """A blocked attempt fails the test, also when the code under test swallowed the error."""

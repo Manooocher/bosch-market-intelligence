@@ -33,8 +33,9 @@ in_test_network() {
         -e CI -e TEST_DB_HOST=test-db -e TEST_DB_PORT=5432 -e TEST_DB_NAME=market_test -e TEST_DB_USER=tester \
         -e TEST_DB_PASSWORD "$PYTHON" /venv/bin/python "$@"
 }
+pytest_in_test_network() { in_test_network -m pytest --no-skips -rs "$@"; }  # an option, so it does not depend on CI
 in_test_network tests/support/seed_test_database.py
-in_test_network -m pytest tests -m "not integration"
-in_test_network -m pytest tests -m integration
-in_test_network -m pytest crawler/test_infrastructure.py
-in_test_network -m pytest -m integration  # again on the same database: no test depends on a fresh one
+pytest_in_test_network tests -m "not integration"
+pytest_in_test_network tests -m integration
+pytest_in_test_network crawler/test_infrastructure.py
+pytest_in_test_network -m integration  # again on the same database: no test depends on a fresh one

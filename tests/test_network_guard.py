@@ -57,3 +57,10 @@ def test_there_is_no_route_even_without_the_guard():
             "s.settimeout(5); print(s.connect_ex(('192.0.2.1', 80)))")
     result = subprocess.run([sys.executable, "-I", "-c", code], text=True, capture_output=True)  # -I: no guard
     assert (result.stdout.strip(), result.stderr) == (str(errno.ENETUNREACH), "")
+
+
+def test_a_skipped_test_makes_the_ci_run_red_also_when_ci_is_not_set():
+    command = [sys.executable, "-m", "pytest", "-k", "no_route", __file__]
+    env = {k: v for k, v in os.environ.items() if k != "CI"}
+    results = [subprocess.run([*command, *option], env=env, text=True, capture_output=True) for option in ([], ["--no-skips"])]
+    assert [(r.returncode, "1 skipped" in r.stdout) for r in results] == [(0, True), (1, True)]
