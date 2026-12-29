@@ -25,7 +25,7 @@ UI language is Persian, RTL. Code, comments, commits and docs are English.
 | `crawler/` | Fetches seller lists from a source, computes market stats | Synchronous (`curl_cffi`), writes Postgres through `db/sync.py` (psycopg2) |
 | `matcher/` | Maps catalog products to market listings | SKU extraction, scoring, confidence, review queue |
 | `api/` | FastAPI, async SQLAlchemy + asyncpg | Routers: market, products, margins, shipments, health |
-| `db/models/` | Meant to be the single source of truth for the schema; incomplete today, see section 10 | Crawler and API share the same Postgres tables |
+| `db/models/` | Single source of truth for the schema; a test compares it with `db/migrations/` (Alembic) | Crawler and API share the same Postgres tables |
 | `frontend/` | React 18 + TS strict + Vite + Tailwind + TanStack Query | See `frontend/ARCHITECTURE.md` and `frontend/API_CONTRACT.md` |
 | `cli/`, `scripts/` | Entry points for cron (`cli.monitor`, `cli.bootstrap`) | |
 
@@ -35,6 +35,7 @@ UI language is Persian, RTL. Code, comments, commits and docs are English.
 # backend
 pip install --require-hashes -r requirements.lock   # generated from requirements.txt, see README
 python -m pytest                           # integration tests need TEST_DB_*, see README, Testing
+alembic upgrade head                       # new database; for an existing one see README, Database schema
 uvicorn api.main:app --reload              # API on :8000
 
 # frontend
@@ -244,7 +245,6 @@ Checked against the code on 2026-12-29 at `a135d8c`. Evidence with line numbers 
 - Real credentials that were published in tracked files stay in git history. Rotation is not confirmed.
 
 **Schema, build and operations**
-- Schema is created by `create_all` plus two raw SQL files; Alembic is installed but unused. Constraints that exist only in the SQL files make `db/models/` an incomplete source of truth.
 - Two database access layers (async SQLAlchemy in the API, raw psycopg2 in the crawler). The API honours `DB_URL`, the crawler ignores it.
 - Backup retention does not work across days, and no restore has been tested.
 - `crawler/test_infrastructure.py` can also run without pytest (`python -m crawler.test_infrastructure`, or as a script with the repository on `PYTHONPATH`). It then bypasses the network and database guards and writes to the configured database. Run it only with pytest.
