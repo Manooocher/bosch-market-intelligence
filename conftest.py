@@ -22,19 +22,15 @@ for _name in [n for n in os.environ if n.startswith(("DB_", "PG", "TOROB_", "TAB
 os.environ.update(DB_HOST="127.0.0.1", DB_PORT="1", DB_PASSWORD="dummy_for_unit_tests")
 
 
-def _fail_after_blocked_attempts():
-    """Also when the code under test swallowed the error."""
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call():
+    """A blocked attempt fails the test, also when the code under test swallowed the error."""
     try:
         return (yield)
     finally:
         attempts = network_guard.take_attempts()
         if attempts:
             pytest.fail(f"tried to reach an external network: {', '.join(attempts)}", pytrace=False)
-
-
-@pytest.hookimpl(wrapper=True)
-def pytest_runtest_call():
-    return (yield from _fail_after_blocked_attempts())
 
 
 pytest_runtest_setup = pytest_runtest_teardown = pytest_runtest_call

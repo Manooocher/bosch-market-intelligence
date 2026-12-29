@@ -1,13 +1,15 @@
 """The network guard (tests/support/network_guard.py). Only reserved addresses and names are used."""
 
+import asyncio
 import errno
 import os
 import subprocess
 import sys
-from pathlib import Path
 
 import network_guard
 import pytest
+
+from api.services import exchange_rate
 
 ATTEMPTS = {
     "tcp": "import socket; socket.create_connection(('HOST', 80), 2)",
@@ -34,12 +36,19 @@ def test_external_attempt_is_blocked_and_recorded(name, host):
     assert set(network_guard.take_attempts()) == {host}
 
 
-def test_swallowed_error_still_fails_the_test():
-    result = subprocess.run([sys.executable, "-m", "pytest", "tests/support/planted_attempts.py"],
-                            cwd=Path(__file__).parents[1], text=True, capture_output=True)
-    assert "2 failed" in result.stdout, result.stdout
-    for host in ("rate.invalid", "child.invalid"):
-        assert f"tried to reach an external network: {host}" in result.stdout
+# Strict: the run is red when the guard does not fail the test, and also when something else fails it.
+_must_fail = pytest.mark.xfail(strict=True, raises=pytest.fail.Exception, reason="the guard must fail it")
+
+
+@_must_fail
+def test_error_swallowed_by_application_code_still_fails_the_test(monkeypatch):
+    monkeypatch.setattr(exchange_rate, "TABDEAL_URL", "https://rate.invalid/")
+    assert asyncio.run(exchange_rate.fetch_from_tabdeal()) is None
+
+
+@_must_fail
+def test_error_in_an_ignored_child_process_still_fails_the_test():
+    subprocess.run([sys.executable, "-c", ATTEMPTS["dns"].replace("HOST", "child.invalid")], env={}, capture_output=True)
 
 
 @pytest.mark.skipif(not os.getenv("CI"), reason="needs a network without a route: scripts/ci/python_tests.sh")
