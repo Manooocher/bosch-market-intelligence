@@ -8,15 +8,15 @@ useDefault = true
 regexes = ['''^(your|change_me)_\w+$''', '''^dummy''', '''^\$\{\w+(\}|:\?|:-\})''', '''^\{[\w.]+\}$''']
 
 [[allowlists]]
-description = "Invented values in the test of the placeholder check"
+description = "An invented value, and code that compares a password: seen[...], seen.password)"
 targetRules = ["assigned-credential", "quoted-credential", "credential-in-url"] # without it, AND is ignored
 condition = "AND"
 paths = ['''^(.*/)?tests/test_config_safety\.py$''']
-regexes = ['''^(abc123|seen(\.password)?)$''']
+regexes = ['''^(abc123|seen\[|seen\.password\))$''']
 
 [[rules]]
 id = "assigned-credential" # NAME=value or NAME: value, quoted or not
-regex = '''\b[A-Z][A-Z0-9_]*(?:PASS|PASSWORD|SECRET|TOKEN|API_KEY)["']?\s*[:=]\s*["']?([^\s"'`<>()\[\]%]{4,})'''
+regex = '''\b[A-Z][A-Z0-9_]*(?:PASS|PASSWORD|SECRET|TOKEN|API_KEY)["']?\s*[:=]\s*["']?([^\s"'`<(\[%][^\s"'`]{3,})'''
 
 [[rules]]
 id = "quoted-credential" # password = 'value', getenv('X_PASSWORD', 'value')
