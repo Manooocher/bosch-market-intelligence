@@ -11,6 +11,7 @@ import { useToast } from '../hooks/useToast';
 import { apiErrorMessage } from '../utils/error';
 import { COST_TYPE_LABELS, COST_TYPES } from '../utils/shipmentCosts';
 import { Card } from '../components/ui/Card';
+import { ErrorState } from '../components/ui/ErrorState';
 import { formatNumber } from '../utils/format';
 
 /* ── Zod schemas ────────────────────────────────────────────────────────────
@@ -61,6 +62,7 @@ const emptyCost = { cost_type: 'shipping' as const, description: '', amount_usd:
 
 /* ── Page ────────────────────────────────────────────────────────────────── */
 
+/** The form of one shipment: the routes in App.tsx mount another one for another shipment. */
 export function ShipmentFormPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -69,7 +71,7 @@ export function ShipmentFormPage() {
   const shipmentId = id ? Number(id) : null;
   const isEdit = shipmentId != null && !Number.isNaN(shipmentId);
 
-  const { data: existing, isFetching } = useShipment(isEdit ? shipmentId : null);
+  const { data: existing, isSuccess, fetchStatus, refetch } = useShipment(isEdit ? shipmentId : null);
 
   const {
     register,
@@ -109,13 +111,15 @@ export function ShipmentFormPage() {
     0,
   );
 
-  // The form is filled once per shipment, when no request is on its way that would bring newer values. Each later
-  // answer is a new object, if only because the rate got older, and must not replace what the user typed.
-  const [filledId, setFilledId] = useState<number | null>(null);
-  const mustFill = isEdit && filledId !== shipmentId;
+  // The form is filled once, by a request that succeeded, and is not shown before: an old copy from the cache or an
+  // empty form could be saved over the shipment. A paused request (offline, hidden tab) has not succeeded yet. Each
+  // later answer is a new object, if only because the rate got older, and must not replace what the user typed.
+  const [filled, setFilled] = useState(false);
+  const mustFill = isEdit && !filled;
+  const isLoaded = isSuccess && fetchStatus === 'idle';
   useEffect(() => {
-    if (mustFill && existing && !isFetching) {
-      setFilledId(shipmentId);
+    if (mustFill && isLoaded) {
+      setFilled(true);
       reset({
         name: existing.name,
         notes: existing.notes ?? '',
@@ -132,7 +136,7 @@ export function ShipmentFormPage() {
         })),
       });
     }
-  }, [mustFill, existing, isFetching, shipmentId, reset]);
+  }, [mustFill, isLoaded, existing, reset]);
 
   const saveMutation = useMutation({
     mutationFn: (values: ShipmentFormValues) => {
@@ -169,11 +173,12 @@ export function ShipmentFormPage() {
   // Finalizing cannot be undone, so it is only on the shipment page, where the user sees the result first.
   const submit = handleSubmit((values) => saveMutation.mutate(values));
 
-  if (mustFill && isFetching) {
+  if (mustFill) {
     return (
       <div>
         <h1 className="text-2xl font-bold text-slate-800 mb-6">ویرایش محموله</h1>
-        <div className="h-64 bg-slate-100 rounded-xl animate-pulse" />
+        {isLoaded || fetchStatus !== 'idle' ? <div className="h-64 bg-slate-100 rounded-xl animate-pulse" />
+          : <ErrorState message="اطلاعات فعلی محموله دریافت نشد و بدون آن ویرایش ممکن نیست." onRetry={() => refetch()} />}
       </div>
     );
   }

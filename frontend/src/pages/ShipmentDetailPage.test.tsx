@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import contract from '../../API_CONTRACT.md?raw';
 import App from '../App';
@@ -63,6 +63,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  onlineManager.setOnline(true);
   vi.useRealTimers();
   vi.restoreAllMocks(); // so each test counts its own requests
 });
@@ -244,6 +245,40 @@ describe('shipment result and rate', () => {
     shipment = { ...draft, name: 'Edited again' };
     await queryClient.invalidateQueries({ refetchType: 'none' });
     await userEvent.click(screen.getByRole('button', { name: 'ویرایش' }));
+    expect(await screen.findByDisplayValue('Edited again')).toBeInTheDocument();
+  });
+
+  const save = () => screen.queryByRole('button', { name: 'ذخیره پیش‌نویس' });
+
+  /** Goes from the shipment to its form while the cache has a copy that is no longer current. */
+  async function editWithOldCopy(before: () => void) {
+    shipment = { ...draft, name: 'Old copy' };
+    show('/shipments/1');
+    const edit = await screen.findByRole('button', { name: 'ویرایش' });
+    await queryClient.invalidateQueries({ refetchType: 'none' });
+    before();
+    await userEvent.click(edit);
+  }
+
+  it('waits for a paused request, and fills the form with its answer and not with the old copy', async () => {
+    await editWithOldCopy(() => onlineManager.setOnline(false));
+    expect(await screen.findByRole('heading', { name: 'ویرایش محموله' })).toBeInTheDocument();
+    expect([save(), screen.queryByDisplayValue('Old copy')]).toEqual([null, null]);
+    shipment = { ...draft, name: 'Edited again' };
+    act(() => onlineManager.setOnline(true));
+    expect(await screen.findByDisplayValue('Edited again')).toBeInTheDocument();
+    expect(save()).toBeInTheDocument();
+  });
+
+  it.each([
+    ['without a copy', async (fail: () => void) => { fail(); show('/shipments/1/edit'); }],
+    ['with an old copy', editWithOldCopy],
+  ])('shows an error and no form when the shipment cannot be loaded, %s', async (_, open) => {
+    await open(() => vi.spyOn(apiClient, 'get').mockRejectedValue(new Error('English')));
+    const retry = () => screen.queryByRole('button', { name: 'تلاش مجدد' });
+    await waitFor(() => expect({ form: save() != null, retry: retry() != null }).toEqual({ form: false, retry: true }));
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { ...draft, name: 'Edited again' } });
+    await userEvent.click(retry()!);
     expect(await screen.findByDisplayValue('Edited again')).toBeInTheDocument();
   });
 
