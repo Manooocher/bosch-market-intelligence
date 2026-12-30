@@ -28,7 +28,6 @@ class WatchListStore:
     """PostgreSQL-backed storage for the Product Matcher."""
 
     def __init__(self, db_path: str) -> None:
-        sync.ensure_schema()
         self.conn = sync.connect()
 
     def _now(self) -> datetime:

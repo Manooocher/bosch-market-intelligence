@@ -84,7 +84,7 @@ cp .env.example .env
 | `DB_PASSWORD` | PostgreSQL password. There is no default: without it the crawler, the matcher and both Compose files stop with an error, and so does the API when `DB_URL` is not set | Yes |
 | `DB_USER` | PostgreSQL user. Set it: the default is `torob` in the code and in `docker-compose.yml`, but `torob_user` in `docker-compose.db.yml` | Recommended |
 | `DB_HOST`, `DB_PORT`, `DB_NAME` | Default `localhost`, `5432`, `torob_intel` | No |
-| `DB_URL` | Full address for the API only, used instead of all `DB_*` values. The crawler and the matcher ignore it and still need `DB_PASSWORD` | No |
+| `DB_URL` | Full address for the API and Alembic only, used instead of all `DB_*` values. The crawler and the matcher ignore it and still need `DB_PASSWORD` | No |
 | `PGADMIN_PASSWORD` | pgAdmin password | Only for pgAdmin |
 
 Use only letters, digits, `-`, `_` and `.` in `DB_PASSWORD` and `PGADMIN_PASSWORD`, and write them without quotes. Compose and the application read some other characters differently, for example `$` and quotes.
@@ -104,7 +104,23 @@ scripts/ci/check_compose.sh                                                # val
 - PostgreSQL and pgAdmin are published on `127.0.0.1` only. An existing container keeps its old port binding until it is recreated.
 - PostgreSQL uses `DB_USER` and `DB_PASSWORD` only when it creates a new volume. Changing `DB_PASSWORD` later does not change the password of an existing volume: change it in PostgreSQL first (`\password` in `psql`), then in `.env`.
 
+### Database schema
+
+Alembic manages the schema (`db/migrations/`). Starting the API, the crawler or the matcher creates and changes no table. `alembic` connects to the same address as the API and prints host, port and database name first: read that line.
+
+**Create a new database.** In an empty database, from the repository root or in the API image:
+
+```bash
+alembic upgrade head
+```
+
+**Adopt an existing database.** A database from before Alembic keeps working as it is; `alembic upgrade` refuses it and changes nothing. Do not run `alembic upgrade` or `alembic stamp` on it by hand. Recording a version needs a backup and a comparison of the structure first: they will come as a separate, reviewed script that the project owner approves.
+
+`alembic downgrade` below `0001` is refused, because it would drop all data.
+
 ## Quick Start
+
+A new, empty database needs `alembic upgrade head` before the first start: see [Database schema](#database-schema).
 
 ### 1. Bootstrap (Recovery)
 
@@ -248,6 +264,7 @@ pip install -r requirements.txt
 # Configure
 cp .env.example .env
 vim .env
+alembic upgrade head  # only for a new, empty database, before the first start: see "Database schema"
 
 # Set up cron (daily at 6 AM)
 chmod +x scripts/monitor.sh
@@ -297,6 +314,8 @@ docker run -d --rm --name market-test-db -p 127.0.0.1:55432:5432 -e POSTGRES_USE
 until docker exec market-test-db pg_isready -q -h 127.0.0.1; do sleep 1; done
 python tests/support/seed_test_database.py && python -m pytest
 ```
+
+The seed script builds the tables with Alembic and stops at a test database from before Alembic. That one holds only invented rows: remove it with `docker rm -f market-test-db` and run the commands above again.
 
 `requirements.txt` names the dependencies; CI and the API image install the exact versions in `requirements.lock`. After a change, regenerate it: `uv pip compile requirements.txt --universal --python-version 3.12 --generate-hashes -o requirements.lock` (add `--upgrade` for newer versions).
 

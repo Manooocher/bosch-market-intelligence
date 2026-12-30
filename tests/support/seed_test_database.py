@@ -1,6 +1,7 @@
 """Fills the test database with a fixed, invented data set: python tests/support/seed_test_database.py"""
 
 import os
+import subprocess
 import sys
 import tempfile
 from datetime import datetime, timezone
@@ -9,6 +10,7 @@ from pathlib import Path
 import database_guard
 import network_guard
 
+ROOT = Path(__file__).resolve().parents[2]
 LIVE_RATE = 123_450  # returned by stubbed_api.py; differs from the monitor rate and the code's fallback
 
 
@@ -26,6 +28,13 @@ def rows():
                       max_price_rial=47_000_000)
 
 
+def alembic(values, *arguments, **options):
+    """Runs Alembic on exactly this database. A new process, because db.base reads the address on import;
+    without DB_URL, because that would win over DB_* and could name a real database."""
+    env = {name: value for name, value in os.environ.items() if name != "DB_URL"} | values
+    return subprocess.run([sys.executable, "-m", "alembic", *arguments], cwd=ROOT, env=env, text=True, **options)
+
+
 def seed(values) -> None:
     existing = database_guard.tables(values)
     if existing and database_guard.MARKER not in existing:
@@ -33,20 +42,20 @@ def seed(values) -> None:
     with database_guard.connect(values) as connection, connection.cursor() as cursor:
         cursor.execute(f"CREATE TABLE IF NOT EXISTS {database_guard.MARKER} ()")
 
+    alembic(values, "upgrade", "head", check=True)
     os.environ.update(values)
+    import db.models  # noqa: F401  (registers all tables)
     from db.base import Base, database_url
-    from db.sync import ensure_schema
     from sqlalchemy import create_engine, text
     from sqlalchemy.orm import Session
 
-    ensure_schema()
     with Session(create_engine(database_url("postgresql+psycopg2"))) as session, session.begin():
         session.execute(text(f"TRUNCATE {', '.join(Base.metadata.tables)} RESTART IDENTITY CASCADE"))
         session.add_all(rows())
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    sys.path.insert(0, str(ROOT))
     with tempfile.NamedTemporaryFile() as log:
         network_guard.install(log.name, os.getenv("TEST_DB_HOST", ""))
         seed(database_guard.settings(os.environ))
