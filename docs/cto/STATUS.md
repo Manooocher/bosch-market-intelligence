@@ -4,7 +4,7 @@ Last updated: 2026-12-30, end of the fourth CTO session. Describes `main` at `62
 
 ## Phase
 
-Phase 0: 5 of 15 exit criteria met. Phase 1: 6 of 16. **Work is stopped** after Risk 1 and waits for the owner (D-039).
+Phase 0: 5 of 15 exit criteria met. Phase 1: 5 of 16. **Work is stopped** after Risk 1 and waits for the owner (D-039).
 
 | Step | State |
 |---|---|
@@ -16,9 +16,9 @@ Phase 0: 5 of 15 exit criteria met. Phase 1: 6 of 16. **Work is stopped** after 
 ## Verified
 
 - CI run 52739536295 on `main` at `6287c8f`: python, frontend, docker, secrets and ci-passed are green.
-- The shipment page was rendered with invented data: right to left, nothing outside a 375 px screen, the whole result visible at 1440 px.
+- The shipment page was rendered with invented data: right to left; at 1440 px the whole result table is visible; at 375 px the page does not scroll sideways, but the result table does, inside its card.
 - `main` is protected by the ruleset `protect-main`: pull request, `ci-passed` and an up-to-date branch are required, nobody can bypass it.
-- The currency defects are fixed in the code. Stored USD prices and the two finalized shipments are not corrected. No matching, snapshot or missing-price defect is fixed yet.
+- The currency defects are fixed in the code; one rule is not met yet, the fallback state of the rate (R-34). Stored USD prices and the two finalized shipments are not corrected. No matching, snapshot or missing-price defect is fixed yet.
 
 ## Stated by the CTO, not independently checked
 
@@ -34,7 +34,7 @@ Phase 0: 5 of 15 exit criteria met. Phase 1: 6 of 16. **Work is stopped** after 
 
 1. Confirm Risk 2 (identity), or first the scripts below. The CTO recommends script 1 first (R-31).
 2. The permission rule against direct pytest (R-30).
-3. An age limit for market prices when finalizing (R-32).
+3. An age limit for market prices when finalizing (R-32), and a small change that says when Tabdeal did not answer (R-34).
 4. Rotate the proxy and database credentials.
 5. Until there is a login, the user of a manual rate is a typed name, shown as not verified (D-041). Say so if that is not enough.
 6. Later: `README.md` still has direct pytest, `requirements.txt` and "Real-time" rates in places; Phase 4 asks for cross-workspace tests, but workspaces arrive in Phase 5. One of the two must move.

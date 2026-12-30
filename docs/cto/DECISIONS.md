@@ -205,11 +205,11 @@ Risk 1 is accepted. Written record of the verdicts (see D-038 for the reason; fr
 `main` is `6287c8f`; CI run 52739536295 on it is green in all five jobs. **Work stops here** until the owner confirms Risk 2 (D-039).
 
 Readings of the CTO that the owner has not stated and may reject:
-- The 24 hours count from the fetch at the source, not from the moment the rate is shown. A rate more than 60 seconds in the future has an unknown age and is not accepted.
-- An automatic rate comes from Tabdeal or, when Tabdeal does not answer, from the newest crawler run that had fetched it there. Both are shown with their source and age. This is not a silent fallback, because the page says which one it is.
+- The 24 hours count from the fetch at the source (for a crawler run: from its start), not from the moment the rate is shown. A rate more than 60 seconds in the future has an unknown age and is not accepted.
+- When Tabdeal does not answer, the newest rate that was really fetched there is used, if it is at most 24 hours old: the last one of the API process or the one of a crawler run. A rate of a crawler run is named as such on the page. The last one of the API process looks like a normal answer: only its time and age show that it is older. **Nothing says that Tabdeal did not answer.** Whether this respects "Never a silent fallback" is for the owner to judge; the CTO reads it as a gap (R-34) and leaves the exit criterion open.
 - The manual rate has its own suffix `_toman_per_usd` (`CLAUDE.md` section 4).
 - "Save and finalize" left the form. Finalizing cannot be undone, so the user first sees the result.
-- Finalizing stores the result that the user saw. When the rate, the items, the costs or the market prices changed in between, it is refused and the new result is shown.
+- Finalizing stores the result that the user saw. When the value of the rate, the items, the costs or the market prices changed in between, it is refused and the new result is shown. The same value from another source is not refused; the stored row names the source that was used.
 - The age of the market price is shown but does not block finalizing.
 
 The size limit of the brief was raised from 1,400 to 3,150 changed lines, because the owner wants one pull request per risk. The first review read it commit by commit, the second read the corrections and the whole change once, the third read the last corrections.

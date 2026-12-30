@@ -44,8 +44,8 @@ Phase 2 is research and needs no code, so it may run beside Phases 0 and 1. All 
 **Risk 1, currency**
 
 - [ ] Original results of the two finalized shipments are recorded before any fix ships (D-023).
-- [x] The rate is Toman per USDT everywhere, with value, unit, source, time, freshness and fallback state. A missing rate fails safely. *D-040 adds: a manual rate in Toman per USD, with source, time and user; an automatic rate older than 24 hours does not finalize a shipment. `tests/test_exchange_rate_service.py`, `tests/test_shipments_integration.py`; `6287c8f`*
-- [x] USD to USDT conversion names its assumption and any spread or fee. *Stored with each result and shown: 1 USD = 1 USDT, spread 0. `test_response_has_the_types_of_the_contract`; `6287c8f`*
+- [ ] The rate is Toman per USDT everywhere, with value, unit, source, time, freshness and fallback state. A missing rate fails safely. *D-040 adds: a manual rate in Toman per USD, with source, time and user; an automatic rate older than 24 hours does not finalize a shipment. All of this is met at `6287c8f` (`tests/test_exchange_rate_service.py`, `tests/test_shipments_integration.py`) except the fallback state: no field and no text says that Tabdeal did not answer (R-34)*
+- [x] USD to USDT conversion names its assumption and any spread or fee. *Stored with each result and shown: 1 USD = 1 USDT, spread 0. `test_automatic_rate_finalizes_only_when_fresh_and_as_shown`; `6287c8f`*
 - [x] Test vector passes: price 100 USD, allocated cost 10 USD, rate 200,000 Toman per USDT taken at 1 USD = 1 USDT with no spread, market 27,500,000 Toman; landed 22,000,000 Toman, profit 5,500,000 Toman, gross margin 20.0%, markup 25.0%. *`test_vector_calculated_by_hand`; `6287c8f`*
 - [ ] Both finalized shipments keep their original record and have a linked, corrected calculation, recalculated by the reviewer (D-030).
 - [x] A finalized shipment returns identical figures after the rate and market change (test). *`test_finalized_result_never_changes`; `6287c8f`*
