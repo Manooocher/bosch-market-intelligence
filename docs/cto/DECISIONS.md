@@ -164,3 +164,32 @@ Accepted limits:
 - Tests have no route to an external network only inside the test containers that CI uses. The CTO counts the criterion "no route to an external network" as met on that reading; the owner may reject it.
 
 Work stops here (D-035).
+
+**D-039 | 2026-12-30 | owner**
+The three confirmations of D-035: CI is green on `main` at `478796d`; `main` is protected (pull request and `ci-passed` required, no bypass); Task C is authorised, with four conditions.
+1. Before Risk 1: one pull request for the Alembic baseline (no schema change, `create_all` gone from start-up) and one small pull request for the direct run of `crawler/test_infrastructure.py` (R-23).
+2. Task C changes code and tests only. No pull request changes data in an existing database, local or server. Each data correction (the 58 prefix links, the USD columns, the two finalized shipments) is a separate reviewed script with a backup step, shown to the owner first and run only after the owner approves it.
+3. Work stops after Risk 1 is merged, with a report. Risk 2 needs a new confirmation.
+4. `CLAUDE.md` does not grow: what is resolved leaves section 10.
+
+**D-040 | 2026-12-30 | owner**
+- The owner protected `main` with the ruleset `protect-main`: pull request and `ci-passed` required, branch up to date, no force push, no deletion, no bypass. The ruleset is not changed after this, for any reason.
+- A shipment is finalized with an automatic rate at most 24 hours old, or with a manual rate: the user enters Toman per USD, stored with source `manual`, time and user. Either can finalize. Never a silent fallback.
+- Free disk space is checked before each test run; under 3 GB the run does not start.
+- Tests are to run only through `scripts/ci/python_tests.sh`. A permission rule that enforces this is proposed by the CTO and applied only after the owner has seen it.
+
+**D-041 | 2026-12-30 | CTO**
+The two pull requests before Risk 1 are accepted, and #4, which recorded Tasks A and B. Written record of the verdicts (see D-038 for the reason):
+
+| Change | Pull request | Commit approved by the reviewer and accepted by the CTO |
+|---|---|---|
+| Record of Tasks A and B | #4 | `d63d343` |
+| Direct run of `crawler/test_infrastructure.py` is refused | #6 | `b7c7f46` |
+| Alembic baseline | #5 | `1bf88a1`; again as `028813e` after `main` was merged into it, same tree as a clean merge |
+
+`main` is `ff8831a`; CI run 52716930024 on it is green in all five jobs.
+- **Protection of `main`.** When D-039 was given, GitHub still showed no protection, so nothing was merged. The ruleset was created on 2026-12-30 at 08:38 UTC; #6 and #5 were merged after that. It asks for no approval: all roles share one account, so GitHub cannot enforce the review, and review stays a rule of `CLAUDE.md` section 8. It also requires resolved review threads and an extra approval for unattributed changes; neither stopped these merges.
+- **A database from before Alembic** keeps working with this code, but `alembic upgrade` refuses it. Giving it a version is a write to an existing database, so it needs its own reviewed script under D-039: backup, automatic comparison of the structure, then the version. The code of Risk 1 needs a new table, so **that script must run before Risk 1 code is used on any existing database**, local or server. Rejected: manual steps in `README.md`. Two reviews showed that a person who copies them can mark a database whose comparison failed.
+- **The original results of shipments 46 and 47** (D-023) are recorded by their correction script, before Risk 1 code is used on that database. That is what "before any fix ships" means in `ROADMAP.md`. Merging Risk 1 does not touch them.
+- **Automatic and manual rates differ in kind.** An automatic rate is Toman per USDT and needs the assumption 1 USD = 1 USDT. A manual rate is Toman per USD and needs none. Both are stored as such.
+- **The user of a manual rate is a typed name** until there is a login. It is shown as not verified. The owner asked for the user to be stored and may reject this reading.
