@@ -3,6 +3,8 @@
 Units: market prices are Toman (also in the columns named *_price_rial), purchase prices
 and costs are USD, rates are Toman per USDT or Toman per USD.
 """
+import hashlib
+import json
 import logging
 from datetime import datetime
 from decimal import Decimal
@@ -68,10 +70,11 @@ async def get_market_prices(session: AsyncSession, skus: list[str]) -> dict:
     if not skus:
         return {}
     stmt = select(LatestPrice).where(LatestPrice.sku.in_(skus)).order_by(
-        LatestPrice.last_fetched_at.nulls_first(), LatestPrice.nabkade_product_id)  # of several, always the newest
+        LatestPrice.last_fetched_at.nulls_first(), LatestPrice.nabkade_product_id)
     result = await session.execute(stmt)
     prices: dict[str, dict] = {}
     for lp in result.scalars().all():
+        # Of several rows the newest one with a price wins: a newer row without a price is skipped.
         if lp.sku and lp.min_price_rial and lp.median_price_rial:
             # *_price_rial columns store Toman
             prices[lp.sku] = {
@@ -149,7 +152,14 @@ def _money_as_text(value, key=""):
         return [_money_as_text(v) for v in value]
     if isinstance(value, datetime):
         return value.isoformat()
-    return str(value) if isinstance(value, Decimal) or key.endswith("_toman") and value is not None else value
+    if isinstance(value, Decimal):
+        return format(value, "f")  # str() writes a small amount as 1E-7
+    return str(value) if key.endswith("_toman") and value is not None else value
+
+
+def _fingerprint(inputs: dict) -> str:
+    """Differs as soon as an item, a cost or a market price with its time is not the one that the user saw."""
+    return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
 
 
 async def _calculate(session: AsyncSession, shipment_id: int, toman_per_usd: int | None,
@@ -258,7 +268,8 @@ async def _build_detail(session: AsyncSession, shipment_id: int,
             if refusal := _refusal(automatic):
                 message = f"{refusal[1]}: finalizing needs a newer one or a manual rate"
         inputs, result = await _calculate(session, shipment_id, rate and rate.rate_toman_per_usd)
-        extra = {"result_status": "preview", "automatic_rate": describe(automatic), "message": message}
+        extra = {"result_status": "preview", "automatic_rate": describe(automatic), "message": message,
+                 "inputs_fingerprint": _fingerprint(inputs)}
 
     return ShipmentDetailOut(
         id=shipment.id,
@@ -332,7 +343,8 @@ async def delete_shipment(shipment_id: int, session: AsyncSession = Depends(get_
 
 @router.post("/{shipment_id}/finalize", response_model=ShipmentDetailOut)
 async def finalize_shipment(shipment_id: int, body: FinalizeRequest, session: AsyncSession = Depends(get_session)):
-    """Stores the result at the rate that the user chose. The other kind of rate never replaces it."""
+    """Stores the result that the user saw, at the rate that the user chose, or refuses. The other kind of rate
+    never replaces it."""
     if body.rate_source == "manual":
         shipment = await _lock_draft(session, shipment_id)
         rate = _manual(body.rate_toman_per_usd, body.entered_by)
@@ -345,6 +357,8 @@ async def finalize_shipment(shipment_id: int, body: FinalizeRequest, session: As
 
     now = exchange_rate.utc_now()
     inputs, result = await _calculate(session, shipment_id, rate.rate_toman_per_usd)
+    if _fingerprint(inputs) != body.inputs_fingerprint:
+        raise _not_finalized("inputs_changed", "The items, costs or market prices are not the ones that were shown")
     if not Decimal(result["total_value_usd"]):  # costs are allocated by value: here they would be lost for good
         raise _not_finalized("no_purchase_value", "The shipment has no item with a purchase price")
     session.add(ShipmentCalculation(

@@ -37,16 +37,20 @@ class ShipmentUpdate(BaseModel):
     costs: Optional[list[ShipmentCostCreate]] = None
 
 
-class FinalizeAutomatic(BaseModel):
+class FinalizeBase(BaseModel):
+    """inputs_fingerprint is the one of the preview that the user saw; other inputs are refused."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    inputs_fingerprint: str = Field(min_length=64, max_length=64)
+
+
+class FinalizeAutomatic(FinalizeBase):
     """rate_toman_per_usdt is the value that the user saw; another current value is refused."""
-    model_config = ConfigDict(extra="forbid")
     rate_source: Literal["automatic"]
     rate_toman_per_usdt: int = Field(strict=True, gt=0)
 
 
-class FinalizeManual(BaseModel):
+class FinalizeManual(FinalizeBase):
     """entered_by is a typed name; nothing verifies it as long as there is no login."""
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     rate_source: Literal["manual"]
     rate_toman_per_usd: int = Field(strict=True, gt=0, le=MAX_TOMAN_PER_USD)
     entered_by: str = Field(min_length=1, max_length=100)
@@ -130,6 +134,7 @@ class ShipmentDetailOut(BaseModel):
     calculation_revision: Optional[int] = None
     rate: Optional[RateOut] = None
     automatic_rate: Optional[AutomaticRateOut] = None  # drafts only
+    inputs_fingerprint: Optional[str] = None  # drafts only: finalizing sends it back
     dollar_rate: Optional[int]  # deprecated: rate.rate_toman_per_usd
     created_at: Optional[datetime]
     finalized_at: Optional[datetime]

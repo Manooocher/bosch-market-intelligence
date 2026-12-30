@@ -9,6 +9,7 @@ fixed (tests/support/stubbed_api.py). README, Testing, tells how to run them.
 """
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -148,8 +149,14 @@ def _create(client):
     return client.post("/api/shipments", json=PAYLOAD).json()["id"]
 
 
+def _fingerprint(client, sid, query=""):
+    return client.get(f"/api/shipments/{sid}{query}").json()["inputs_fingerprint"]
+
+
 def _finalize(client, sid, body):
-    return client.post(f"/api/shipments/{sid}/finalize", json=body)
+    """Sends the fingerprint of the present preview, as the page does, unless the body has its own."""
+    seen = _fingerprint(client, sid) or "0" * 64  # a finalized shipment has none
+    return client.post(f"/api/shipments/{sid}/finalize", json=body and {"inputs_fingerprint": seen} | body)
 
 
 def _stored(sid):
@@ -161,6 +168,14 @@ def _stored(sid):
 def _monitor_run(toman_per_usdt, hours_from_now):
     _sql("""INSERT INTO monitor_runs (started_at, exchange_rate_rial, exchange_rate_source, products_total)
             VALUES (now() + %s * interval '1 hour', %s, 'tabdeal', -1)""", hours_from_now, toman_per_usdt)
+
+
+def _wait_for_lock(requests):
+    for _ in range(100):
+        if _sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'") == [(requests,)]:
+            return
+        time.sleep(0.1)
+    pytest.fail("the requests did not wait for the row")
 
 
 def _assert_nothing_written(client, sid):
@@ -201,9 +216,12 @@ def test_finalized_result_never_changes(client, body, toman_per_usd):
 
 def test_response_has_the_types_of_the_contract(client):
     contract = (ROOT / "frontend/API_CONTRACT.md").read_text(encoding="utf-8")
-    example = json.loads(contract.split("`GET /api/shipments/{id}`")[1].split("```json")[1].split("```")[0])
+    examples = contract.split("`GET /api/shipments/{id}`")[1].split("```json")
+    example, draft, manual = (json.loads(part.split("```")[0]) for part in examples[1:4])
     sid = _create(client)
+    assert _shape(client.get(f"/api/shipments/{sid}").json()) == _shape(example | draft)
     assert _shape(_finalize(client, sid, AUTOMATIC).json()) == _shape(example)
+    assert _shape(_finalize(client, _create(client), MANUAL).json()) == _shape(example | manual)
 
 
 @pytest.mark.parametrize(("rate", "age", "reason"), [
@@ -249,6 +267,57 @@ def test_a_monitor_rate_finalizes_and_a_run_in_the_future_does_not_hide_it(clien
     assert abs(datetime.now(timezone.utc) - timedelta(hours=3) - row[7]) < timedelta(minutes=1)
 
 
+@pytest.mark.parametrize("body", [AUTOMATIC, MANUAL])
+@pytest.mark.parametrize("change", ["market price", "market time", "item", "cost"])
+def test_inputs_that_changed_after_the_preview_are_refused(client, change, body):
+    sid = _create(client)
+    seen = _fingerprint(client, sid)
+    assert _fingerprint(client, sid, "?manual_rate_toman_per_usd=210000") == seen  # the rate is compared on its own
+    if change == "market price":
+        _sql("UPDATE latest_prices SET min_price_rial = min_price_rial + 1 WHERE sku = 'BGL8PRO5'")
+    elif change == "market time":
+        _sql("UPDATE latest_prices SET last_fetched_at = '2026-01-16 06:00+00' WHERE sku = 'BGL8PRO5'")
+    elif change == "item":
+        items = [PAYLOAD["items"][0] | {"unit_purchase_price_usd": 540}, PAYLOAD["items"][1]]
+        assert client.put(f"/api/shipments/{sid}", json={"items": items}).status_code == 200
+    else:
+        assert client.put(f"/api/shipments/{sid}", json={"costs": PAYLOAD["costs"][:1]}).status_code == 200
+    response = _finalize(client, sid, body | {"inputs_fingerprint": seen})
+    assert (response.status_code, response.json()["detail"]["code"]) == (409, "inputs_changed")
+    _assert_nothing_written(client, sid)
+    assert _finalize(client, sid, body).status_code == 200  # with the fingerprint of the new preview
+    assert _fingerprint(client, sid) is None
+
+
+def test_stored_amounts_are_text_with_two_decimals_or_the_entered_digits(client):
+    """The second item gets no share. First item: 10.1250001 / 3 = 3.375 per unit, landed 0.5 + 3.375 = 3.875."""
+    def store(costs):
+        items = [{"title": "Invented", "quantity": 3, "unit_purchase_price_usd": "0.5"},
+                 {"title": "Gift", "sku": "BGL8PRO5", "quantity": 7, "unit_purchase_price_usd": "0"}]
+        sid = client.post("/api/shipments", json=PAYLOAD | {"items": items, "costs": costs}).json()["id"]
+        assert _finalize(client, sid, AUTOMATIC).status_code == 200
+        return _stored(sid)[0][8:]
+
+    def amounts(value, key=""):
+        if isinstance(value, (dict, list)):
+            for name, part in value.items() if isinstance(value, dict) else [(key, part) for part in value]:
+                yield from amounts(part, name)
+        elif key.endswith(("_usd", "_toman")) and value is not None:
+            yield value
+
+    inputs, result = store([{"cost_type": "shipping", "amount_usd": "10.125"},
+                            {"cost_type": "other", "amount_usd": "0.0000001"}])
+    assert [item["unit_purchase_price_usd"] for item in inputs["items"]] == ["0.5", "0"]
+    assert [cost["amount_usd"] for cost in inputs["costs"]] == ["10.125", "0.0000001"]
+    assert (result["total_value_usd"], result["total_costs_usd"]) == ("1.5", "10.1250001")
+    calculated = ("allocated_cost_usd", "allocated_cost_per_unit_usd", "landed_cost_usd")
+    assert [[item[key] for key in calculated] for item in result["items"]] == [["10.13", "3.38", "3.88"], ["0.00"] * 3]
+    without_costs = store([])
+    assert without_costs[1]["total_costs_usd"] == "0"
+    for value in amounts([inputs, result, *without_costs]):
+        assert isinstance(value, str) and re.fullmatch(r"-?\d+(\.\d+)?", value), value
+
+
 @pytest.mark.parametrize(("rate", "age"), [(LIVE_RATE, 0), (LIVE_RATE, 10 * 24 * 3600), (0, 0)])
 def test_manual_rate_finalizes_whatever_the_automatic_one_is(client, rate, age):
     sid = _create(client)
@@ -263,6 +332,7 @@ def test_manual_rate_finalizes_whatever_the_automatic_one_is(client, rate, age):
     None, {}, AUTOMATIC | MANUAL, MANUAL | {"rate_toman_per_usdt": 1}, MANUAL | {"rate_toman_per_usd": 0},
     MANUAL | {"rate_toman_per_usd": -1}, MANUAL | {"rate_toman_per_usd": 1.5}, MANUAL | {"rate_toman_per_usd": 10**12},
     MANUAL | {"entered_by": "  "}, {"rate_source": "manual", "rate_toman_per_usd": 1}, {"rate_source": "automatic"},
+    AUTOMATIC | {"inputs_fingerprint": None}, MANUAL | {"inputs_fingerprint": "short"},
 ])
 def test_invalid_finalize_body_writes_nothing(client, body):
     sid = _create(client)
@@ -288,16 +358,39 @@ def test_two_finalize_requests_write_one_calculation(client):
     lock.cursor().execute("SELECT 1 FROM shipments WHERE id = %s FOR UPDATE", (sid,))
     with ThreadPoolExecutor() as pool:
         requests = [pool.submit(_finalize, client, sid, body) for body in (AUTOMATIC, MANUAL)]
-        for _ in range(100):
-            if _sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'") == [(2,)]:
-                break
-            time.sleep(0.1)
-        else:
-            pytest.fail("the requests did not wait for the row")
+        _wait_for_lock(2)
         lock.rollback()
         assert sorted(request.result().status_code for request in requests) == [200, 400]
     lock.close()
     assert len(_stored(sid)) == 1
+
+
+@pytest.mark.parametrize("edit_first", [True, False])
+def test_an_edit_and_a_finalize_at_the_same_time(client, edit_first):
+    """Both wait for the row that this test locks; the one that waits longer goes first."""
+    from db.sync import connect
+    sid = _create(client)
+    edited = {"items": [PAYLOAD["items"][0] | {"unit_purchase_price_usd": 540}]}
+    calls = [lambda: client.put(f"/api/shipments/{sid}", json=edited), lambda: _finalize(client, sid, AUTOMATIC)]
+    lock = connect()
+    lock.cursor().execute("SELECT 1 FROM shipments WHERE id = %s FOR UPDATE", (sid,))
+    with ThreadPoolExecutor() as pool:
+        requests = []
+        for call in calls if edit_first else reversed(calls):
+            requests.append(pool.submit(call))
+            _wait_for_lock(len(requests))
+        lock.rollback()
+        first, second = (request.result() for request in requests)
+    lock.close()
+    prices = _sql("SELECT unit_purchase_price_usd FROM shipment_items WHERE shipment_id = %s ORDER BY id", sid)
+    if edit_first:  # the user saw the old items
+        assert (first.status_code, second.status_code) == (200, 409)
+        assert second.json()["detail"]["code"] == "inputs_changed"
+        assert prices == [(540,)]
+        _assert_nothing_written(client, sid)
+    else:
+        assert (first.status_code, second.status_code, prices) == (200, 400, [(450,), (200,)])
+        assert [item["unit_purchase_price_usd"] for item in _stored(sid)[0][8]["items"]] == ["450", "200"]
 
 
 def test_finalized_immutable(client):
@@ -317,6 +410,12 @@ def test_finalized_without_a_stored_calculation_has_no_toman_result(client):
     for item in shipment["items"]:
         assert (item["allocated_cost_per_unit_usd"], item["landed_cost_usd"]) == ("1.5", "7.25")
         assert {value for key, value in item.items() if key.endswith(("_toman", "_pct", "profitable"))} == {None}
+
+
+def test_costs_of_a_shipment_without_items_are_shown(client):
+    sid = _create(client)
+    shipment = client.put(f"/api/shipments/{sid}", json={"items": []}).json()
+    assert (shipment["items"], shipment["total_value_usd"], shipment["total_costs_usd"]) == ([], "0", "2300")
 
 
 def test_draft_preview_at_an_automatic_or_a_manual_rate(client):

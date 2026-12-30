@@ -103,10 +103,11 @@ export interface ShipmentRate {
   spread_toman_per_usd: number | null;
 }
 
-/** The rate that the user saw with the result. */
-export type FinalizeInput =
+/** The rate and the fingerprint of the result that the user saw. */
+export type FinalizeInput = { inputs_fingerprint: string } & (
   | { rate_source: 'automatic'; rate_toman_per_usdt: number }
-  | { rate_source: 'manual'; rate_toman_per_usd: number; entered_by: string };
+  | { rate_source: 'manual'; rate_toman_per_usd: number; entered_by: string }
+);
 
 export interface ShipmentDetail {
   id: number;
@@ -117,6 +118,7 @@ export interface ShipmentDetail {
   calculation_revision: number | null;
   rate: ShipmentRate | null;
   automatic_rate: ExchangeRate | null; // drafts only
+  inputs_fingerprint: string | null; // drafts only: finalizing sends it back
   dollar_rate: number | null; // deprecated: rate.rate_toman_per_usd
   created_at: string | null;
   finalized_at: string | null;

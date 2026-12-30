@@ -262,6 +262,7 @@ Global market statistics + exchange rate.
     "spread_toman_per_usd": 0
   },
   "automatic_rate": null,
+  "inputs_fingerprint": null,
   "dollar_rate": 200000,
   "created_at": "2026-01-15T06:00:00Z",
   "finalized_at": "2026-01-15T07:00:00Z",
@@ -277,7 +278,7 @@ Global market statistics + exchange rate.
       "quantity": 1,
       "unit_purchase_price_usd": "100",
       "total_value_usd": "100",
-      "allocated_cost_usd": "10",
+      "allocated_cost_usd": "10.00",
       "allocated_cost_per_unit_usd": "10.00",
       "landed_cost_usd": "110.00",
       "landed_cost_per_unit_toman": 22000000,
@@ -300,15 +301,45 @@ Global market statistics + exchange rate.
 }
 ```
 
+In a draft these fields differ:
+
+```json
+{
+  "status": "draft",
+  "result_status": "preview",
+  "calculation_revision": null,
+  "automatic_rate": { "toman_per_usdt": 200000, "source": "tabdeal", "fetched_at": "2026-01-15T06:00:00Z", "age_seconds": 12600, "is_stale": false },
+  "inputs_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "finalized_at": null,
+  "message": "not finalized yet: preview at the rate shown"
+}
+```
+
+And in a shipment that was finalized with a manual rate:
+
+```json
+{
+  "rate": {
+    "rate_toman_per_usd": 210000, "rate_toman_per_usdt": null, "rate_source": "manual", "rate_at": "2026-01-15T07:00:00Z",
+    "rate_entered_by": "name", "conversion_basis": "stated_per_usd", "spread_toman_per_usd": null
+  },
+  "dollar_rate": 210000
+}
+```
+
 - `result_status`: `preview` (a draft: calculated now, not stored); `stored` (read from the newest stored
   calculation, never recalculated); `no_stored_result` (finalized before results were stored: `rate`, every
   `*_toman`, `*_pct` and `is_profitable` are `null`).
 - `automatic_rate` has the form of `exchange_rate` in section 5. Drafts only.
+- `inputs_fingerprint`: a hash over the inputs of this preview, that is the items, the costs and the market prices
+  with their fetch time. It is the same at every rate. Drafts only; it is stored nowhere.
 - `?manual_rate_toman_per_usd=<int>` calculates a draft at that rate, with `rate_source` `manual`. Nothing is stored.
 - `conversion_basis`: `assumed_1_usd_1_usdt` for an automatic rate. A manual rate is `stated_per_usd`; it has no
   `rate_toman_per_usdt` and no spread.
 - Two scenarios, a sale at market minimum and at market median. For price P and landed cost C the gross margin is
-  (P − C) / P and the markup (P − C) / C. `market_fetched_at` is the time of both market prices.
+  (P − C) / P and the markup (P − C) / C. For C = 0 the markup is `null`. `market_fetched_at` is the time of both
+  market prices.
+- Calculated USD amounts have two decimals; prices, costs and their totals keep the digits that were entered.
 - Deprecated: `margin_vs_min_pct` and `margin_vs_median_pct` (= markup), `dollar_rate` (= `rate.rate_toman_per_usd`).
 
 ### `POST /api/shipments/{id}/finalize`
@@ -316,15 +347,17 @@ Global market statistics + exchange rate.
 One of these bodies. The answer is the shipment, with `result_status` `stored`.
 
 ```json
-{ "rate_source": "automatic", "rate_toman_per_usdt": 200000 }
-{ "rate_source": "manual", "rate_toman_per_usd": 210000, "entered_by": "name" }
+{ "rate_source": "automatic", "rate_toman_per_usdt": 200000, "inputs_fingerprint": "aaaa..." }
+{ "rate_source": "manual", "rate_toman_per_usd": 210000, "entered_by": "name", "inputs_fingerprint": "aaaa..." }
 ```
 
-- `rate_toman_per_usdt` is the value that the user saw. The server sets the time of a manual rate.
+- `rate_toman_per_usdt` and `inputs_fingerprint` are the values of the preview that the user saw. The server sets the
+  time of a manual rate.
 - `entered_by` is a typed name. There is no login yet, so it is **not verified**.
 - `409` with `{"detail": {"code", "message"}}`: nothing was written and the other kind of rate was not used. `code`:
   `rate_missing`, `rate_stale` (older than 24 hours), `rate_changed` (no longer the value shown),
-  `no_purchase_value` (no items, or all cost 0 USD). `422`: invalid body. `400`: already finalized.
+  `inputs_changed` (the items, costs or market prices are not the ones of the preview), `no_purchase_value` (no items,
+  or all cost 0 USD). `422`: invalid body. `400`: already finalized, for example by another request.
 
 ### Other shipment endpoints
 

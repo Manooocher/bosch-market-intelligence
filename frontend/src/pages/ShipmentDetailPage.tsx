@@ -124,10 +124,14 @@ export function ShipmentDetailPage() {
 
   const handleFinalize = () => {
     const rate = result?.rate;
-    if (rate?.rate_source === 'manual') {
-      finalizeMutation.mutate({ rate_source: 'manual', rate_toman_per_usd: rate.rate_toman_per_usd, entered_by: enteredBy.trim() });
-    } else if (rate?.rate_toman_per_usdt) {
-      finalizeMutation.mutate({ rate_source: 'automatic', rate_toman_per_usdt: rate.rate_toman_per_usdt });
+    const inputs_fingerprint = result?.inputs_fingerprint;
+    if (!rate || !inputs_fingerprint) return;
+    if (rate.rate_source === 'manual') {
+      finalizeMutation.mutate({
+        rate_source: 'manual', rate_toman_per_usd: rate.rate_toman_per_usd, entered_by: enteredBy.trim(), inputs_fingerprint,
+      });
+    } else if (rate.rate_toman_per_usdt) {
+      finalizeMutation.mutate({ rate_source: 'automatic', rate_toman_per_usdt: rate.rate_toman_per_usdt, inputs_fingerprint });
     }
   };
 
@@ -153,12 +157,12 @@ export function ShipmentDetailPage() {
   }
 
   let blocked: string | null = null;
-  if (shipment.total_value_usd === 0) blocked = REFUSALS.no_purchase_value;
+  if (invoice.total_value_usd === 0) blocked = REFUSALS.no_purchase_value;
   else if (isManual && !result) blocked = 'برای نهایی‌سازی، ابتدا نتیجه را با نرخ دستی ببینید.';
   else if (isManual && !enteredBy.trim()) blocked = 'برای نهایی‌سازی، نام ثبت‌کننده را وارد کنید.';
   else if (!isManual && !shipment.automatic_rate) blocked = REFUSALS.rate_missing;
   else if (!isManual && shipment.automatic_rate?.is_stale) blocked = REFUSALS.rate_stale;
-  const refusal = finalizeMutation.isError ? finalizeErrorMessage(finalizeMutation.error) : null;
+  const refusal = finalizeMutation.isError ? finalizeErrorMessage(finalizeMutation.error, !isDraft) : null;
 
   return (
     <div>
@@ -167,6 +171,7 @@ export function ShipmentDetailPage() {
         className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-indigo-600 mb-4"
       >
         <ArrowRight className="w-4 h-4" /> بازگشت به محموله‌ها
+  const invoice = result ?? shipment; // the totals and costs that belong to the shown result
       </button>
 
       {/* Header */}
@@ -210,9 +215,6 @@ export function ShipmentDetailPage() {
 
       {isDraft && (
         <>
-          {refusal && (
-            <p role="alert" className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">{refusal}</p>
-          )}
           {blocked && blocked !== refusal && <p className="mb-4 text-sm text-amber-700">{blocked}</p>}
           <RateChoice
             automatic={shipment.automatic_rate}
@@ -223,6 +225,9 @@ export function ShipmentDetailPage() {
               finalizeMutation.reset();
             }}
             onManualRate={setManualRate}
+      {refusal && (
+        <p role="alert" className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">{refusal}</p>
+      )}
             enteredBy={enteredBy}
             onEnteredBy={setEnteredBy}
           />
@@ -238,11 +243,11 @@ export function ShipmentDetailPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <Card>
           <p className="text-sm text-slate-500">ارزش کل محموله</p>
-          <p className="text-2xl font-bold text-slate-800" dir="ltr">${formatNumber(shipment.total_value_usd)}</p>
+          <p className="text-2xl font-bold text-slate-800" dir="ltr">${formatNumber(invoice.total_value_usd)}</p>
         </Card>
         <Card>
           <p className="text-sm text-slate-500">جمع هزینه‌ها</p>
-          <p className="text-2xl font-bold text-slate-800" dir="ltr">${formatNumber(shipment.total_costs_usd)}</p>
+          <p className="text-2xl font-bold text-slate-800" dir="ltr">${formatNumber(invoice.total_costs_usd)}</p>
         </Card>
         <Card>
           <p className="text-sm text-slate-500">نرخ این نتیجه (تومان به ازای هر دلار)</p>
@@ -251,7 +256,7 @@ export function ShipmentDetailPage() {
         </Card>
         <Card>
           <p className="text-sm text-slate-500">تعداد اقلام</p>
-          <p className="text-2xl font-bold text-slate-800">{shipment.items.length}</p>
+          <p className="text-2xl font-bold text-slate-800">{invoice.items.length}</p>
         </Card>
       </div>
 
@@ -298,13 +303,13 @@ export function ShipmentDetailPage() {
       {/* Cost breakdown */}
       <Card className="mb-6">
         <h2 className="text-lg font-semibold text-slate-800 mb-4">جزئیات هزینه‌ها</h2>
-        {shipment.costs.length === 0 ? (
+        {invoice.costs.length === 0 ? (
           <p className="text-sm text-slate-400">هزینه‌ای ثبت نشده است.</p>
         ) : (
           <div className="space-y-2">
-            {shipment.costs.map((c) => {
-              const pct = shipment.total_costs_usd > 0
-                ? ((c.amount_usd / shipment.total_costs_usd) * 100).toFixed(1)
+            {invoice.costs.map((c) => {
+              const pct = invoice.total_costs_usd > 0
+                ? ((c.amount_usd / invoice.total_costs_usd) * 100).toFixed(1)
                 : '0.0';
               return (
                 <div key={c.id} className="flex items-center justify-between bg-slate-50 rounded-lg px-4 py-2">

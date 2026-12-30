@@ -15,7 +15,7 @@ import { ShipmentFormPage } from './ShipmentFormPage';
 
 const stored: Raw<ShipmentDetail> = {
   id: 1, name: 'Invented shipment', status: 'finalized', notes: 'invented',
-  result_status: 'stored', calculation_revision: 1,
+  result_status: 'stored', calculation_revision: 1, inputs_fingerprint: null,
   rate: {
     rate_toman_per_usd: 200000, rate_toman_per_usdt: 200000, rate_source: 'tabdeal', rate_at: '2026-01-15T06:00:00Z',
     rate_entered_by: null, conversion_basis: 'assumed_1_usd_1_usdt', spread_toman_per_usd: 0,
@@ -25,7 +25,7 @@ const stored: Raw<ShipmentDetail> = {
   total_value_usd: '100', total_costs_usd: '10',
   items: [{
     id: 1, title: 'Invented washer', sku: 'INVENTED1', nabkade_product_id: null, torob_product_id: 'invented-listing',
-    quantity: 1, unit_purchase_price_usd: '100', total_value_usd: '100', allocated_cost_usd: '10',
+    quantity: 1, unit_purchase_price_usd: '100', total_value_usd: '100', allocated_cost_usd: '10.00',
     allocated_cost_per_unit_usd: '10.00', landed_cost_usd: '110.00', landed_cost_per_unit_toman: 22000000,
     market_min_toman: 27500000, market_median_toman: 33000000, market_fetched_at: '2026-01-14T06:00:00Z',
     margin_vs_min_toman: 5500000, gross_margin_at_market_min_pct: '20.0', markup_at_market_min_pct: '25.0',
@@ -37,7 +37,16 @@ const stored: Raw<ShipmentDetail> = {
 };
 const threeHoursAgo = new Date(Date.now() - 3.5 * 3600_000).toISOString();
 const automatic: ExchangeRate = { toman_per_usdt: 200000, source: 'tabdeal', fetched_at: threeHoursAgo, age_seconds: 12600, is_stale: false };
-const draft = { ...stored, status: 'draft' as const, result_status: 'preview' as const, automatic_rate: automatic, message: 'English' };
+const AT_AUTOMATIC = 'a'.repeat(64);
+const AT_MANUAL = 'b'.repeat(64);
+const draft: Raw<ShipmentDetail> = {
+  ...stored, status: 'draft', result_status: 'preview', calculation_revision: null, finalized_at: null,
+  inputs_fingerprint: AT_AUTOMATIC, automatic_rate: automatic, message: 'English',
+};
+const manualRate: Raw<ShipmentDetail>['rate'] = {
+  rate_toman_per_usd: 210000, rate_toman_per_usdt: null, rate_source: 'manual', rate_at: '2026-01-15T07:00:00Z',
+  rate_entered_by: 'name', conversion_basis: 'stated_per_usd', spread_toman_per_usd: null,
+};
 
 let shipment: Raw<ShipmentDetail>;
 beforeEach(() => {
@@ -49,30 +58,31 @@ beforeEach(() => {
     if (url.endsWith('/overview')) return { data: { exchange_rate: automatic } };
     if (!manual) return { data: shipment };
     const rate = { ...stored.rate, rate_toman_per_usd: manual, rate_toman_per_usdt: null, rate_source: 'manual' };
-    return { data: { ...shipment, rate, items: [{ ...stored.items[0], landed_cost_per_unit_toman: manual * 110 }] } };
+    return { data: { ...shipment, rate, inputs_fingerprint: AT_MANUAL, items: [{ ...stored.items[0], landed_cost_per_unit_toman: manual * 110 }] } };
   });
 });
-
-const finalize = () => screen.findByRole('button', { name: 'نهایی‌سازی' });
-const refuse = (code: string) =>
-  vi.spyOn(apiClient, 'post').mockRejectedValue({ response: { status: 409, data: { detail: { code, message: 'English' } } } });
-
-function show(path = '/shipments/1') {
-  const { container } = render(
-    <QueryClientProvider client={queryClient}>
-      <ToastProvider>
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks(); // so each test counts its own requests
 });
+
+const finalize = () => screen.findByRole('button', { name: 'نهایی‌سازی' });
+const refuse = (status: number, detail: unknown) =>
+  vi.spyOn(apiClient, 'post').mockRejectedValue({ response: { status, data: { detail } } });
+
+let queryClient: QueryClient;
+function show(path = '/shipments/1') {
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { container } = render(
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/" element={<Header onMenuClick={() => {}} />} />
             <Route path="/shipments/new" element={<ShipmentFormPage />} />
             <Route path="/shipments/:id" element={<ShipmentDetailPage />} />
-let queryClient: QueryClient;
+            <Route path="/shipments/:id/edit" element={<ShipmentFormPage />} />
           </Routes>
-  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         </MemoryRouter>
       </ToastProvider>
     </QueryClientProvider>,
@@ -81,10 +91,13 @@ let queryClient: QueryClient;
 }
 
 describe('shipment result and rate', () => {
-            <Route path="/shipments/:id/edit" element={<ShipmentFormPage />} />
   it('has types that agree with the contract, and turns only decimal strings into numbers', () => {
-    const example = contract.split('`GET /api/shipments/{id}`')[1].split('```json')[1].split('```')[0];
-    expect(JSON.parse(example)).toEqual(stored);
+    const [example, asDraft, asManual] = contract.split('`GET /api/shipments/{id}`')[1].split('```json').slice(1, 4)
+      .map((part) => JSON.parse(part.split('```')[0]));
+    expect(example).toEqual(stored);
+    const sameTimes = { ...automatic, fetched_at: '2026-01-15T06:00:00Z' };
+    expect({ ...example, ...asDraft }).toEqual({ ...draft, automatic_rate: sameTimes, message: asDraft.message });
+    expect({ ...example, ...asManual }).toEqual({ ...stored, dollar_rate: 210000, rate: manualRate });
     const { items, rate, total_value_usd } = fromRaw<ShipmentDetail>(stored);
     expect([items[0].gross_margin_at_market_min_pct, items[0].landed_cost_usd, total_value_usd]).toEqual([20, 110, 100]);
     expect([items[0].landed_cost_per_unit_toman, rate]).toEqual([22000000, stored.rate]);
@@ -133,7 +146,9 @@ describe('shipment result and rate', () => {
     await user.click(screen.getByRole('button', { name: 'نمایش نتیجه با این نرخ' }));
     await screen.findByText('۲۳۱٬۰۰۰٬۰۰۰'); // 110 USD * 2,100,000
     await user.click(await finalize());
-    expect(post).toHaveBeenCalledWith('/api/shipments/1/finalize', { rate_source: 'manual', rate_toman_per_usd: 2100000, entered_by: 'Invented' });
+    expect(post).toHaveBeenCalledWith('/api/shipments/1/finalize', {
+      rate_source: 'manual', rate_toman_per_usd: 2100000, entered_by: 'Invented', inputs_fingerprint: AT_MANUAL,
+    });
     await waitFor(() => expect(screen.queryByRole('button', { name: 'نهایی‌سازی' })).toBeNull());
   });
 
@@ -142,17 +157,32 @@ describe('shipment result and rate', () => {
     ['rate_stale', /قدیمی‌تر از ۲۴ ساعت است/],
     ['rate_missing', /موجود نیست؛/],
     ['no_purchase_value', /قیمت خرید ندارد/],
+    ['inputs_changed', /اقلام، هزینه‌ها یا قیمت بازار/],
   ])('explains the refusal %s in Persian, loads the rate again and does not switch to a manual one', async (code, text) => {
-    const post = refuse(code);
+    const post = refuse(409, { code, message: 'English' });
     const page = show();
     const button = await finalize();
     shipment = { ...draft, rate: { ...stored.rate!, rate_toman_per_usd: 205000, rate_toman_per_usdt: 205000 } };
     await userEvent.click(button);
     expect(await screen.findByRole('alert')).toHaveTextContent(text);
-    expect(post).toHaveBeenCalledWith('/api/shipments/1/finalize', { rate_source: 'automatic', rate_toman_per_usdt: 200000 });
+    expect(post).toHaveBeenCalledWith('/api/shipments/1/finalize', {
+      rate_source: 'automatic', rate_toman_per_usdt: 200000, inputs_fingerprint: AT_AUTOMATIC,
+    });
     expect(page).toHaveTextContent('۲۰۵٬۰۰۰');
     expect(page).not.toHaveTextContent('English');
     expect(screen.getByLabelText('نرخ خودکار')).toBeChecked();
+  });
+
+  it('says that another request was faster, and shows the result that it stored', async () => {
+    refuse(400, 'English');
+    const page = show();
+    const button = await finalize();
+    shipment = { ...stored, rate: { ...stored.rate!, rate_toman_per_usd: 205000 } };
+    await userEvent.click(button);
+    expect(await screen.findByText('۲۰۵٬۰۰۰')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/درخواست دیگری.*نتیجه‌ی ذخیره‌شده/);
+    expect(page).not.toHaveTextContent('English');
+    expect(screen.queryByRole('button', { name: 'نهایی‌سازی' })).toBeNull();
   });
 
   it('keeps what the user typed when the shipment is loaded again', async () => {

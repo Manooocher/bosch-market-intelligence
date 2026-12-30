@@ -83,6 +83,19 @@ class TestShipmentCalculator(unittest.TestCase):
         self.assertEqual(it.margin_vs_median_toman, 0)
         self.assertFalse(it.is_profitable)
 
+    def test_item_that_cost_nothing_in_a_shipment_with_value(self):
+        """Costs go by value, so its share is 0 and C = 0: profit = P, gross margin = P / P, markup = P / 0."""
+        costs = [ShipmentCostCalc(cost_type="shipping", amount_usd=Decimal("10"))]
+        res = calculate_shipment([_item(1, "WASH", 1, 100), _item(2, "GIFT", 1, 0)], costs, 200_000,
+                                 {"GIFT": {"min_toman": 5_000_000, "median_toman": 6_000_000}})
+        it = res.items[1]
+        self.assertEqual((it.landed_cost_per_unit_usd, it.landed_cost_per_unit_toman), (Decimal("0.00"), 0))
+        self.assertEqual((it.margin_vs_min_toman, it.margin_vs_median_toman), (5_000_000, 6_000_000))
+        self.assertEqual((it.gross_margin_at_market_min_pct, it.gross_margin_at_market_median_pct),
+                         (Decimal("100.0"), Decimal("100.0")))
+        self.assertEqual({it.markup_at_market_min_pct, it.markup_at_market_median_pct}, {None})
+        self.assertTrue(it.is_profitable)
+
     def test_without_a_rate_there_is_no_toman_result(self):
         res = calculate_shipment([_item(1, "WASH", 1, 100)], [], None,
                                  {"WASH": {"min_toman": 19_000_000, "median_toman": 20_000_000}})

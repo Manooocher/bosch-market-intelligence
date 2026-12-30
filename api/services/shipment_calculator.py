@@ -63,11 +63,11 @@ class ShipmentCalcResult:
     items: list[ItemResult]
 
 
-def _scenario(price_toman: int, landed_toman: int) -> tuple[int, Decimal, Decimal]:
-    """Profit in Toman, gross margin and markup in percent, for a sale at this price."""
+def _scenario(price_toman: int, landed_toman: int) -> tuple[int, Decimal, Decimal | None]:
+    """Profit in Toman, gross margin and markup in percent, for a sale at this price. No markup on a cost of 0."""
     profit = price_toman - landed_toman
     return (profit, round_half_up(Decimal(profit) / price_toman * 100, "0.1"),
-            round_half_up(Decimal(profit) / landed_toman * 100, "0.1"))
+            round_half_up(Decimal(profit) / landed_toman * 100, "0.1") if landed_toman else None)
 
 
 def calculate_shipment(
@@ -85,19 +85,12 @@ def calculate_shipment(
     market_prices: dict mapping SKU -> {"min_toman": int, "median_toman": int}
     (TOMAN values; latest_prices.*_price_rial are stored as Toman).
     """
-    if not items:
-        return ShipmentCalcResult(
-            total_value_usd=Decimal("0"),
-            total_costs_usd=Decimal("0"),
-            items=[],
-        )
-
     # Step 1: Calculate total values
-    total_value_usd = sum(i.unit_price_usd * i.quantity for i in items)
-    total_costs_usd = sum(c.amount_usd for c in costs)
+    total_value_usd = sum((i.unit_price_usd * i.quantity for i in items), Decimal("0"))
+    total_costs_usd = sum((c.amount_usd for c in costs), Decimal("0"))
 
     if total_value_usd == 0:
-        # Edge case: all items have $0 price
+        # Edge case: no items, or all items have $0 price
         return ShipmentCalcResult(
             total_value_usd=Decimal("0"),
             total_costs_usd=total_costs_usd,
@@ -141,7 +134,7 @@ def calculate_shipment(
             quantity=item.quantity,
             unit_price_usd=item.unit_price_usd,
             total_value_usd=item_total_value,
-            allocated_cost_usd=allocated_total,
+            allocated_cost_usd=round_half_up(allocated_total, "0.01"),
             allocated_cost_per_unit_usd=allocated_per_unit.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
             landed_cost_per_unit_usd=landed_usd.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
             landed_cost_per_unit_toman=landed_toman,
@@ -152,7 +145,7 @@ def calculate_shipment(
             mp = market_prices[item.sku]
             result.market_min_toman = mp["min_toman"]
             result.market_median_toman = mp["median_toman"]
-            if landed_toman:
+            if landed_toman is not None:
                 (result.margin_vs_min_toman, result.gross_margin_at_market_min_pct,
                  result.markup_at_market_min_pct) = _scenario(mp["min_toman"], landed_toman)
                 (result.margin_vs_median_toman, result.gross_margin_at_market_median_pct,
