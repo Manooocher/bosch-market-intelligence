@@ -53,9 +53,9 @@ class MonitorDB:
     def set_run_rate(self, run_id: int, rate: UsdtRate):
         cur = self.conn.cursor()
         cur.execute(
-            """UPDATE monitor_runs SET exchange_rate_rial = %s, exchange_rate_source = %s
-               WHERE id = %s""",
-            (rate.toman_per_usdt, rate.source, run_id),
+            """UPDATE monitor_runs SET exchange_rate_rial = %s, exchange_rate_toman_per_usdt = %s,
+                   exchange_rate_source = %s WHERE id = %s""",
+            (rate.toman_per_usdt, rate.toman_per_usdt, rate.source, run_id),
         )
         self.conn.commit()
         cur.close()
@@ -115,10 +115,10 @@ class MonitorDB:
                 data.get("max_price_rial", 0),
                 data.get("avg_price_rial", 0),
                 data.get("median_price_rial", 0),
-                data.get("min_price_usd", 0),
-                data.get("max_price_usd", 0),
-                data.get("avg_price_usd", 0),
-                data.get("median_price_usd", 0),
+                data.get("min_price_usd"),
+                data.get("max_price_usd"),
+                data.get("avg_price_usd"),
+                data.get("median_price_usd"),
                 data.get("competition_score", 0),
                 data.get("price_compression", 0.0),
                 data.get("price_dispersion", 0.0),
@@ -218,10 +218,10 @@ class MonitorDB:
                 data.get("max_price_rial", 0),
                 data.get("avg_price_rial", 0),
                 data.get("median_price_rial", 0),
-                data.get("min_price_usd", 0),
-                data.get("max_price_usd", 0),
-                data.get("avg_price_usd", 0),
-                data.get("median_price_usd", 0),
+                data.get("min_price_usd"),
+                data.get("max_price_usd"),
+                data.get("avg_price_usd"),
+                data.get("median_price_usd"),
                 data.get("competition_score", 0),
                 _now(),
             ),

@@ -11,7 +11,7 @@ import database_guard
 import network_guard
 
 ROOT = Path(__file__).resolve().parents[2]
-LIVE_RATE = 123_450  # returned by stubbed_api.py; differs from the monitor rate and the code's fallback
+LIVE_RATE = 200_000  # Toman per USDT, returned by stubbed_api.py; differs from the monitor rate
 
 
 def rows():
@@ -19,7 +19,8 @@ def rows():
 
     fetched = datetime(2026, 1, 15, 6, 0, tzinfo=timezone.utc)
     listing = "4e47d29c-f134-4ca3-8ef2-04374ab3845b"  # sku and id that test_shipments_integration.py uses
-    yield MonitorRun(started_at=fetched, finished_at=fetched, exchange_rate_rial=120_000, status="completed")
+    yield MonitorRun(started_at=fetched, finished_at=fetched, exchange_rate_rial=120_000,
+                     exchange_rate_source="fallback", status="completed")  # the old hard-coded estimate: never used
     yield WatchListProduct(nabkade_product_id="test-item", nabkade_title="Invented vacuum cleaner",
                            nabkade_price="45,000,000", canonical_sku="BGL8PRO5", preferred_torob_id=listing)
     yield LatestPrice(nabkade_product_id="test-item", torob_product_id=listing, sku="BGL8PRO5",

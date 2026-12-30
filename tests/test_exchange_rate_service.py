@@ -97,15 +97,17 @@ async def test_failed_request_gives_no_rate(service, monkeypatch):
     assert fetcher.fetch() is old
 
 
-@pytest.mark.parametrize(("rate", "expected"), [(UsdtRate(200_000, "tabdeal", NOW), 25_000), (None, 0)])
+@pytest.mark.parametrize(("rate", "expected"), [(UsdtRate(200_000, "tabdeal", NOW), 25_000), (None, None)])
 def test_crawler_calculates_usd_only_with_a_rate(rate, expected):
-    """50,000,000 Toman / 200,000 = 250.00 USD. Without a rate the column keeps its 0; Toman prices are stored."""
+    """50,000,000 Toman / 200,000 = 250.00 USD. Without a rate or a price there is no USD value."""
     sellers = [{"id": 1, "shop_id": 1, "shop_name": "Invented", "price": 50_000_000, "availability": True}]
     crawler = MagicMock()
     crawler.get_sellers.return_value = SimpleNamespace(success=True, data={"results": sellers})
     monitor = DailyMonitor(crawler, None, None, MagicMock(), None, None)
     data = monitor._process_product({"preferred_torob_id": "invented"}, rate)
     assert (data.error, data.min_price_rial, data.min_price_usd) == ("", 50_000_000, expected)
+    sellers[0]["availability"] = False
+    assert monitor._process_product({"preferred_torob_id": "invented"}, rate).min_price_usd is None
 
 
 def test_rate_of_a_run_is_stored_before_anything_can_fail():

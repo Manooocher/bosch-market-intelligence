@@ -3,7 +3,7 @@
 from db.base import Base
 from sqlalchemy import (
     Column, Integer, BigInteger, String, Text, Numeric, Boolean,
-    CheckConstraint, DateTime, ForeignKey, Index, func, text
+    CheckConstraint, DateTime, ForeignKey, Index, UniqueConstraint, func, text
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.dialects.postgresql import JSONB
@@ -83,7 +83,9 @@ class MonitorRun(Base):
     products_total = Column(Integer, default=0)
     products_succeeded = Column(Integer, default=0)
     products_failed = Column(Integer, default=0)
-    exchange_rate_rial = Column(BigInteger, default=0)
+    exchange_rate_rial = Column(BigInteger, default=0)  # holds Toman per USDT
+    # NULL: the USD prices that this run stored are wrong, or it had no rate.
+    exchange_rate_toman_per_usdt = Column(BigInteger)
     exchange_rate_source = Column(String(50), default="")
     duration_ms = Column(Integer, default=0)
     status = Column(String(20), default="running")
@@ -295,3 +297,34 @@ class ShipmentCost(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     shipment = relationship("Shipment", back_populates="costs")
+
+
+class ShipmentCalculation(Base):
+    """A stored result. Rows are only added; the current one has the highest revision.
+
+    rate_toman_per_usdt and the spread are NULL for a manual rate, which is stated per USD.
+    inputs and result hold money as text.
+    """
+    __tablename__ = "shipment_calculations"
+    __table_args__ = (
+        UniqueConstraint("shipment_id", "revision", name="uq_shipment_calculation_revision"),
+        CheckConstraint("rate_source IN ('tabdeal', 'monitor', 'manual')", name="chk_calculation_rate_source"),
+        CheckConstraint("rate_source <> 'manual' OR coalesce(rate_entered_by, '') <> ''",
+                        name="chk_calculation_manual_rate_user"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    shipment_id = Column(Integer, ForeignKey("shipments.id"), nullable=False)
+    revision = Column(Integer, nullable=False)
+    method = Column(Text, nullable=False)
+    reason = Column(Text, nullable=False)
+    rate_toman_per_usd = Column(BigInteger, nullable=False)
+    rate_toman_per_usdt = Column(BigInteger)
+    rate_source = Column(Text, nullable=False)
+    rate_at = Column(DateTime(timezone=True), nullable=False)
+    rate_entered_by = Column(Text)
+    conversion_basis = Column(Text, nullable=False)
+    spread_toman_per_usd = Column(BigInteger)
+    inputs = Column(JSONB, nullable=False)
+    result = Column(JSONB, nullable=False)
+    calculated_at = Column(DateTime(timezone=True), nullable=False)

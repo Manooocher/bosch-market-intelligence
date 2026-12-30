@@ -40,10 +40,10 @@ class ProductMarketData:
     max_price_rial: int = 0
     avg_price_rial: int = 0
     median_price_rial: int = 0
-    min_price_usd: int = 0
-    max_price_usd: int = 0
-    avg_price_usd: int = 0
-    median_price_usd: int = 0
+    min_price_usd: int | None = None  # USD cents; None without a rate or a price
+    max_price_usd: int | None = None
+    avg_price_usd: int | None = None
+    median_price_usd: int | None = None
     competition_score: int = 0
     price_compression: float = 0.0
     price_dispersion: float = 0.0
@@ -305,7 +305,7 @@ class DailyMonitor:
             product_data.price_dispersion = stats.price_dispersion
             product_data.competition_score = stats.competition_score
 
-            if rate:  # assumes 1 USD = 1 USDT; without a rate the columns keep their 0, which is not a price
+            if rate:  # assumes 1 USD = 1 USDT
                 product_data.min_price_usd = toman_to_usd_cents(stats.min_price, rate.toman_per_usdt)
                 product_data.max_price_usd = toman_to_usd_cents(stats.max_price, rate.toman_per_usdt)
                 product_data.avg_price_usd = toman_to_usd_cents(stats.avg_price, rate.toman_per_usdt)

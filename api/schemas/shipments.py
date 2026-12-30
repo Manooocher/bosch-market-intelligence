@@ -2,8 +2,10 @@
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal, Optional
-from pydantic import BaseModel, Field
+from typing import Annotated, Literal, Optional, Union
+from pydantic import BaseModel, ConfigDict, Field
+
+MAX_TOMAN_PER_USD = 1_000_000_000  # a typing error above this does not reach the database
 
 
 class ShipmentItemCreate(BaseModel):
@@ -35,6 +37,44 @@ class ShipmentUpdate(BaseModel):
     costs: Optional[list[ShipmentCostCreate]] = None
 
 
+class FinalizeAutomatic(BaseModel):
+    """rate_toman_per_usdt is the value that the user saw; another current value is refused."""
+    model_config = ConfigDict(extra="forbid")
+    rate_source: Literal["automatic"]
+    rate_toman_per_usdt: int = Field(strict=True, gt=0)
+
+
+class FinalizeManual(BaseModel):
+    """entered_by is a typed name; nothing verifies it as long as there is no login."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    rate_source: Literal["manual"]
+    rate_toman_per_usd: int = Field(strict=True, gt=0, le=MAX_TOMAN_PER_USD)
+    entered_by: str = Field(min_length=1, max_length=100)
+
+
+FinalizeRequest = Annotated[Union[FinalizeAutomatic, FinalizeManual], Field(discriminator="rate_source")]
+
+
+class RateOut(BaseModel):
+    """The rate of one calculation; the fields are the columns of shipment_calculations."""
+    model_config = ConfigDict(from_attributes=True)
+    rate_toman_per_usd: int
+    rate_toman_per_usdt: Optional[int] = None
+    rate_source: Literal["tabdeal", "monitor", "manual"]
+    rate_at: datetime
+    rate_entered_by: Optional[str] = None
+    conversion_basis: Literal["assumed_1_usd_1_usdt", "stated_per_usd"]
+    spread_toman_per_usd: Optional[int] = None
+
+
+class AutomaticRateOut(BaseModel):
+    toman_per_usdt: int
+    source: Literal["tabdeal", "monitor"]
+    fetched_at: datetime
+    age_seconds: int
+    is_stale: bool
+
+
 class ItemResultOut(BaseModel):
     id: int
     title: str
@@ -43,14 +83,15 @@ class ItemResultOut(BaseModel):
     torob_product_id: Optional[str]
     quantity: int
     unit_purchase_price_usd: Decimal
-    total_value_usd: Decimal = Decimal("0")
-    allocated_cost_usd: Decimal = Decimal("0")
-    allocated_cost_per_unit_usd: Decimal = Decimal("0")
-    landed_cost_usd: Decimal = Decimal("0")
+    total_value_usd: Decimal
+    allocated_cost_usd: Optional[Decimal] = None
+    allocated_cost_per_unit_usd: Optional[Decimal] = None
+    landed_cost_usd: Optional[Decimal] = None
     landed_cost_per_unit_toman: Optional[int] = None
     # Two scenarios: a sale at market minimum and at market median
     market_min_toman: Optional[int] = None
     market_median_toman: Optional[int] = None
+    market_fetched_at: Optional[datetime] = None
     margin_vs_min_toman: Optional[int] = None
     gross_margin_at_market_min_pct: Optional[Decimal] = None
     markup_at_market_min_pct: Optional[Decimal] = None
@@ -85,7 +126,11 @@ class ShipmentDetailOut(BaseModel):
     name: str
     status: str
     notes: Optional[str]
-    dollar_rate: Optional[int]
+    result_status: Literal["preview", "stored", "no_stored_result"]
+    calculation_revision: Optional[int] = None
+    rate: Optional[RateOut] = None
+    automatic_rate: Optional[AutomaticRateOut] = None  # drafts only
+    dollar_rate: Optional[int]  # deprecated: rate.rate_toman_per_usd
     created_at: Optional[datetime]
     finalized_at: Optional[datetime]
     total_value_usd: Decimal
