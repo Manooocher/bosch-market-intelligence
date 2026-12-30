@@ -34,7 +34,6 @@ UI language is Persian, RTL. Code, comments, commits and docs are English.
 ```bash
 # backend
 pip install --require-hashes -r requirements.lock   # generated from requirements.txt, see README
-python -m pytest                           # integration tests need TEST_DB_*, see README, Testing
 alembic upgrade head                       # new database; never one from before Alembic, see README, Database schema
 uvicorn api.main:app --reload              # API on :8000
 
@@ -43,7 +42,7 @@ cd frontend && npm install
 npm run dev          # Vite on :5173, proxies /api to :8000
 npm run lint && npm run test:run && npm run build
 
-# as CI runs them, isolated in Docker
+# tests, isolated in Docker, as CI runs them; agents start pytest in no other way (D-040)
 scripts/ci/python_tests.sh && scripts/ci/frontend_checks.sh
 ```
 
@@ -92,9 +91,10 @@ A change is not done until lint, tests and build pass for every layer it touched
 **Money.**
 - Domestic market prices and store prices are **Toman**. Foreign purchase invoices are **USD**.
 - The exchange rate is **Toman per USDT**, taken from the USDT/IRT market. It is stored and returned with value, unit, source, fetch time and fallback state.
+- A shipment is finalized with an automatic rate at most 24 hours old, counted from its fetch at the source, or with a manual rate that a user enters in Toman per USD, stored with source `manual`, time and user. Never a silent fallback (D-040).
 - USD and USDT are not the same thing. Converting a USD invoice at a USDT rate is an assumption: state it, together with any settlement spread or fee, and store it with the result.
 - `Decimal` or integers only, no floats.
-- Every new money field names its unit: `_toman`, `_usd_cents`, `_toman_per_usdt`.
+- Every new money field names its unit: `_toman`, `_usd_cents`, `_toman_per_usdt`, `_toman_per_usd` (manual rate only).
 - Legacy names mislead and are not copied into new code: `*_price_rial` holds Toman and `exchange_rate_rial` holds Toman per USDT. Neither is divided by 10. `*_price_usd` columns hold **USD cents**. Code that breaks these rules is listed in section 10.
 
 **Snapshots are append-only.** `latest_prices` is the only mutable projection.
@@ -120,7 +120,7 @@ Decided by the owner (2026-12-29), details in `docs/cto/DECISIONS.md`:
 - The repository is public until final release (D-014, D-031). Everything ever published in it as a credential is compromised (D-034).
 - Gross margin = (P - C) / P and markup = (P - C) / C are separate measures; missing data is shown as missing, never as zero (D-016).
 - The two finalized shipments keep their original record and get a linked, corrected calculation (D-019, D-030).
-- Order of work: security, isolated CI, data correctness, production recovery last (D-027). Task C waits for the owner's explicit confirmation (D-035).
+- Order of work: security, isolated CI, data correctness, production recovery last (D-027). Since 2026-12-30: Task C changes no stored data and stops after Risk 1 until the owner confirms Risk 2 (D-039).
 
 Still open (stop and ask if your task depends on one):
 
@@ -209,7 +209,7 @@ CI is the base gate and is not an agent: no merge on red, and no role may edit C
 
 ## 10. Known debt (do not copy these patterns)
 
-Checked against the code on 2026-12-29 at `a135d8c`. Evidence with line numbers is in `docs/cto/BASELINE.md`. Everything here is **open**. The pull request that fixes an item moves it to "Resolved" with its test and commit.
+Checked against the code on 2026-12-29 at `a135d8c`. Evidence with line numbers is in `docs/cto/BASELINE.md`. Everything here is **open**. The pull request that fixes an item deletes it here; its test and commit go to "Resolved debt" in `docs/cto/RISK_REGISTER.md`.
 
 **Money and shipments**
 - `*_price_usd` values of a run without `exchange_rate_toman_per_usdt` are 10 times too high, or 0 without a price. They are not corrected; the product API returns null for all USD prices.
@@ -245,14 +245,3 @@ Checked against the code on 2026-12-29 at `a135d8c`. Evidence with line numbers 
 - Backup retention does not work across days, and no restore has been tested.
 - Catalogs are loaded from CSV files; there is no store adapter yet.
 - `README.md` still describes the SQLite-era layout and says the tool compares with purchase prices.
-
-**Resolved**
-
-| Item | Test or check | Pull request, commit |
-|---|---|---|
-| Real credentials in tracked files | `tests/test_config_safety.py` | PR #2, `47cfef5` |
-| Default database passwords in `db/` and the Compose files | `tests/test_config_safety.py`, `scripts/ci/check_compose.sh` | PR #2, `47cfef5` |
-| Database and pgAdmin ports published on all interfaces | `tests/test_config_safety.py`, `scripts/ci/check_compose.sh` | PR #2, `47cfef5` |
-| No CI, no lock file, API image copies a missing path | `.github/workflows/ci.yml` | PR #3, `0642e5f` |
-| Integration tests write to any configured database | `tests/test_database_guard.py` | PR #3, `0642e5f` |
-| Tests can call the exchange-rate API | `tests/test_network_guard.py`, `frontend/src/test/networkGuard.test.ts` | PR #3, `0642e5f` |
