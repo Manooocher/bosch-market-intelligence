@@ -12,7 +12,7 @@ interface HeaderProps {
 
 /** Top bar — hamburger menu on mobile plus the exchange-rate chip. */
 export function Header({ onMenuClick }: HeaderProps) {
-  const { data: rate, isLoading } = useExchangeRate();
+  const { data: rate, isLoading, isError } = useExchangeRate();
 
   return (
     <header className="bg-white border-b border-slate-200 px-4 py-4 md:px-6">
@@ -36,10 +36,11 @@ export function Header({ onMenuClick }: HeaderProps) {
               <span className="h-4 w-16 bg-slate-200 rounded animate-pulse" />
             ) : (
               <span className="font-semibold text-slate-800">
-                {rate ? `${formatPrice(rate.toman_per_usdt)} تومان` : 'موجود نیست'}
+                {rate ? `${formatPrice(rate.toman_per_usdt)} تومان` : isError ? 'بارگذاری نشد' : 'موجود نیست'}
               </span>
             )}
             {rate?.is_stale && <Badge variant="warning">قدیمی‌تر از ۲۴ ساعت</Badge>}
+            {rate && isError && <Badge variant="warning">بارگذاری دوباره ناموفق بود</Badge>}
           </div>
           {rate && (
             <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500">

@@ -18,14 +18,17 @@ import { formatNumber, formatDate, formatPercent } from '../utils/format';
 import { COST_TYPE_LABELS } from '../utils/shipmentCosts';
 import type { FinalizeInput, ShipmentItemResult, ShipmentRate } from '../api/shipments';
 
-/** Both measures of one scenario: gross margin = (P - C) / P, markup = (P - C) / C. */
-function Scenario({ grossMargin, markup }: { grossMargin: number | null; markup: number | null }) {
-  if (grossMargin == null || markup == null) return <Badge variant="neutral">بدون داده</Badge>;
-  const variant = grossMargin > 0 ? 'success' : 'danger';
+/** The colour follows the profit in Toman: a rounded percentage is also 0.0 for a small profit or loss. */
+const profitVariant = (toman: number) => (toman > 0 ? 'success' : toman < 0 ? 'danger' : 'neutral');
+
+/** Both measures of one scenario: gross margin = (P - C) / P, markup = (P - C) / C, which does not exist for C = 0. */
+function Scenario({ profitToman, grossMargin, markup }: Record<'profitToman' | 'grossMargin' | 'markup', number | null>) {
+  if (profitToman == null) return <Badge variant="neutral">بدون داده</Badge>;
+  const variant = profitVariant(profitToman);
   return (
     <div className="flex flex-col items-start gap-1">
       <Badge variant={variant}>حاشیه ناخالص <span dir="ltr">{formatPercent(grossMargin)}</span></Badge>
-      <Badge variant={variant}>سود روی هزینه <span dir="ltr">{formatPercent(markup)}</span></Badge>
+      <Badge variant={variant}>سود روی هزینه {markup == null ? 'تعریف‌نشده' : <span dir="ltr">{formatPercent(markup)}</span>}</Badge>
     </div>
   );
 }
@@ -43,10 +46,13 @@ function RateDetails({ rate }: { rate: ShipmentRate }) {
   );
 }
 
-function profitBadge(p: boolean | null) {
-  if (p == null) return <Badge variant="neutral">بدون داده</Badge>;
-  return <Badge variant={p ? 'success' : 'danger'}>{p ? 'سودآور' : 'زیان‌ده'}</Badge>;
+function ProfitBadge({ toman }: { toman: number | null }) {
+  if (toman == null) return <Badge variant="neutral">بدون داده</Badge>;
+  return <Badge variant={profitVariant(toman)}>{toman > 0 ? 'سودآور' : toman < 0 ? 'زیان‌ده' : 'سربه‌سر'}</Badge>;
 }
+
+const headCls = 'px-1.5 py-3 text-right text-xs font-semibold text-slate-500';
+const cellCls = 'px-1.5 py-3 text-slate-700';
 
 function ItemRow({ item, onClick }: { item: ShipmentItemResult; onClick: () => void }) {
   return (
@@ -54,21 +60,30 @@ function ItemRow({ item, onClick }: { item: ShipmentItemResult; onClick: () => v
       onClick={onClick}
       className="border-b border-slate-100 hover:bg-slate-50 cursor-pointer transition-colors"
     >
-      <td className="px-4 py-3">
-        <div className="font-medium text-slate-800 max-w-xs truncate" title={item.title}>{item.title}</div>
-        {item.sku && <div className="text-xs text-slate-400" dir="ltr">{item.sku}</div>}
+      <td className={cellCls}>
+        <div className="w-32">
+          <div className="font-medium text-slate-800 line-clamp-2" title={item.title}>{item.title}</div>
+          {item.sku && <div className="text-xs text-slate-400 break-all" dir="ltr">{item.sku}</div>}
+        </div>
       </td>
-      <td className="px-4 py-3 text-slate-600">{item.quantity}</td>
-      <td className="px-4 py-3 text-slate-700" dir="ltr">{formatNumber(item.unit_purchase_price_usd)}</td>
-      <td className="px-4 py-3 text-slate-700" dir="ltr">{formatNumber(item.allocated_cost_per_unit_usd)}</td>
-      <td className="px-4 py-3 text-slate-700 font-medium" dir="ltr">{formatNumber(item.landed_cost_usd)}</td>
-      <td className="px-4 py-3 text-slate-700" dir="ltr">{item.landed_cost_per_unit_toman != null ? formatNumber(item.landed_cost_per_unit_toman) : '—'}</td>
-      <td className="px-4 py-3 text-slate-700" dir="ltr">{item.market_min_toman != null ? formatNumber(item.market_min_toman) : '—'}</td>
-      <td className="px-4 py-3 text-slate-700" dir="ltr">{item.market_median_toman != null ? formatNumber(item.market_median_toman) : '—'}</td>
-      <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap"><TimeWithAge at={item.market_fetched_at} /></td>
-      <td className="px-4 py-3"><Scenario grossMargin={item.gross_margin_at_market_min_pct} markup={item.markup_at_market_min_pct} /></td>
-      <td className="px-4 py-3"><Scenario grossMargin={item.gross_margin_at_market_median_pct} markup={item.markup_at_market_median_pct} /></td>
-      <td className="px-4 py-3">{profitBadge(item.is_profitable)}</td>
+      <td className={cellCls}>{item.quantity}</td>
+      <td className={cellCls} dir="ltr">{formatNumber(item.unit_purchase_price_usd)}</td>
+      <td className={cellCls} dir="ltr">{formatNumber(item.allocated_cost_per_unit_usd)}</td>
+      <td className={`${cellCls} font-medium`} dir="ltr">{formatNumber(item.landed_cost_usd)}</td>
+      <td className={cellCls} dir="ltr">{formatNumber(item.landed_cost_per_unit_toman)}</td>
+      {/* One cell under two equally wide headers: both prices have the same time. */}
+      <td className="py-3 text-slate-700" colSpan={2}>
+        <div className="grid grid-cols-[1fr_1fr]">
+          <span className="px-1.5" dir="ltr">{formatNumber(item.market_min_toman)}</span>
+          <span className="px-1.5" dir="ltr">{formatNumber(item.market_median_toman)}</span>
+        </div>
+        {item.market_min_toman != null && (
+          <div className="px-1.5 text-xs text-slate-500"><TimeWithAge at={item.market_fetched_at} /></div>
+        )}
+      </td>
+      <td className={cellCls}><Scenario profitToman={item.margin_vs_min_toman} grossMargin={item.gross_margin_at_market_min_pct} markup={item.markup_at_market_min_pct} /></td>
+      <td className={cellCls}><Scenario profitToman={item.margin_vs_median_toman} grossMargin={item.gross_margin_at_market_median_pct} markup={item.markup_at_market_median_pct} /></td>
+      <td className={cellCls}><ProfitBadge toman={item.margin_vs_min_toman} /></td>
     </tr>
   );
 }
@@ -156,6 +171,7 @@ export function ShipmentDetailPage() {
     );
   }
 
+  const invoice = result ?? shipment; // the totals and costs that belong to the shown result
   let blocked: string | null = null;
   if (invoice.total_value_usd === 0) blocked = REFUSALS.no_purchase_value;
   else if (isManual && !result) blocked = 'برای نهایی‌سازی، ابتدا نتیجه را با نرخ دستی ببینید.';
@@ -171,7 +187,6 @@ export function ShipmentDetailPage() {
         className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-indigo-600 mb-4"
       >
         <ArrowRight className="w-4 h-4" /> بازگشت به محموله‌ها
-  const invoice = result ?? shipment; // the totals and costs that belong to the shown result
       </button>
 
       {/* Header */}
@@ -213,6 +228,9 @@ export function ShipmentDetailPage() {
         )}
       </div>
 
+      {refusal && (
+        <p role="alert" className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">{refusal}</p>
+      )}
       {isDraft && (
         <>
           {blocked && blocked !== refusal && <p className="mb-4 text-sm text-amber-700">{blocked}</p>}
@@ -225,9 +243,6 @@ export function ShipmentDetailPage() {
               finalizeMutation.reset();
             }}
             onManualRate={setManualRate}
-      {refusal && (
-        <p role="alert" className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">{refusal}</p>
-      )}
             enteredBy={enteredBy}
             onEnteredBy={setEnteredBy}
           />
@@ -270,21 +285,20 @@ export function ShipmentDetailPage() {
           </div>
         )}
         <div className="overflow-x-auto">
-          <table className="w-full">
+          <table className="w-full text-sm">
             <thead className="bg-slate-50">
               <tr className="border-b border-slate-200">
-                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">محصول</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">تعداد</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">خرید ($)</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">تسهیم ($)</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">تمام‌شده ($)</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">تمام‌شده (تومان)</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">کمینه بازار (تومان)</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">میانه بازار (تومان)</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">زمان قیمت بازار</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">فروش به کمینه بازار</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">فروش به میانه بازار</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">وضعیت</th>
+                <th className={headCls}>محصول</th>
+                <th className={headCls}>تعداد</th>
+                <th className={headCls}>خرید ($)</th>
+                <th className={headCls}>تسهیم ($)</th>
+                <th className={headCls}>تمام‌شده ($)</th>
+                <th className={headCls}>تمام‌شده (تومان)</th>
+                <th className={`${headCls} w-28`}>کمینه بازار (تومان)</th>
+                <th className={`${headCls} w-28`}>میانه بازار (تومان)</th>
+                <th className={headCls}>فروش به کمینه بازار</th>
+                <th className={headCls}>فروش به میانه بازار</th>
+                <th className={headCls}>در کمینه‌ی بازار</th>
               </tr>
             </thead>
             <tbody>

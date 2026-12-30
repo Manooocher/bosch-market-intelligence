@@ -113,6 +113,43 @@ describe('shipment result and rate', () => {
     expect(screen.queryByRole('button', { name: 'نهایی‌سازی' })).toBeNull();
   });
 
+  it('shows the profit, but no markup, of an item that cost nothing', async () => {
+    shipment = { ...stored, items: [{
+      ...stored.items[0], landed_cost_usd: '0.00', landed_cost_per_unit_toman: 0, margin_vs_min_toman: 27500000,
+      gross_margin_at_market_min_pct: '100.0', markup_at_market_min_pct: null, margin_vs_min_pct: null,
+    }] };
+    const page = show();
+    await screen.findByText('سودآور');
+    expect(page).toHaveTextContent(/حاشیه ناخالص \+100\.0%سود روی هزینه تعریف‌نشده/);
+    expect(page).not.toHaveTextContent('بدون داده');
+  });
+
+  it.each([
+    [1000, 'سودآور', 'bg-emerald-100'],
+    [0, 'سربه‌سر', 'bg-slate-100'],
+    [-1000, 'زیان‌ده', 'bg-red-100'],
+  ])('names and colours a profit of %d Toman by the amount, not by the rounded percentage', async (profit, text, colour) => {
+    shipment = { ...stored, items: [{
+      ...stored.items[0], margin_vs_min_toman: profit, gross_margin_at_market_min_pct: '0.0', markup_at_market_min_pct: '0.0',
+      is_profitable: profit > 0,
+    }] };
+    show();
+    expect(await screen.findByText(text)).toHaveClass(colour);
+    const measures = screen.getAllByText('0.0%').map((value) => value.parentElement);
+    expect(measures).toHaveLength(2);
+    for (const badge of measures) expect(badge).toHaveClass(colour);
+    expect(screen.getByRole('columnheader', { name: 'در کمینه‌ی بازار' })).toBeInTheDocument();
+  });
+
+  it('has the time of the market prices under them and not in a column of its own', async () => {
+    shipment = { ...stored, items: [{ ...stored.items[0], market_fetched_at: threeHoursAgo }] };
+    show();
+    const cell = (await screen.findByText(/۳ ساعت پیش/)).closest('td')!;
+    expect(cell).toHaveTextContent(/۲۷٬۵۰۰٬۰۰۰.*۳۳٬۰۰۰٬۰۰۰.*۳ ساعت پیش/);
+    const columns = [...cell.parentElement!.children].reduce((sum, td) => sum + (td as HTMLTableCellElement).colSpan, 0);
+    expect(screen.getAllByRole('columnheader')).toHaveLength(columns);
+  });
+
   it('shows no figure in Toman without a stored result', async () => {
     const missing = Object.fromEntries(Object.entries(stored.items[0]).map(([k, v]) => [k, /_(toman|pct|at)$|profitable/.test(k) ? null : v]));
     shipment = { ...stored, result_status: 'no_stored_result', rate: null, items: [missing as Raw<ShipmentDetail>['items'][0]] };
@@ -226,5 +263,25 @@ describe('shipment result and rate', () => {
     await screen.findByText('۲۰۰٬۰۰۰ تومان');
     expect(page).toHaveTextContent(/منبع: تبدیل.*\(۳ ساعت پیش\)/);
     expect(page).not.toHaveTextContent(/ریال|لحظه|هر ۴ روز/);
+  });
+
+  it('says in the header that the rate could not be loaded, and not that there is none', async () => {
+    vi.spyOn(apiClient, 'get').mockRejectedValue(new Error('English'));
+    const page = show('/');
+    await waitFor(() => expect(page).toHaveTextContent('بارگذاری نشد'));
+    expect(page).not.toHaveTextContent(/موجود نیست|English/);
+  });
+
+  it('loads the rate of the header again every 15 minutes, and keeps the last one when that fails', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const page = show('/');
+    await screen.findByText('۲۰۰٬۰۰۰ تومان');
+    const get = vi.spyOn(apiClient, 'get').mockRejectedValue(new Error('English'));
+    const before = get.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(14 * 60_000));
+    expect(get).toHaveBeenCalledTimes(before);
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(get).toHaveBeenCalledTimes(before + 1);
+    await waitFor(() => expect(page).toHaveTextContent(/۲۰۰٬۰۰۰ تومان.*بارگذاری دوباره ناموفق/));
   });
 });
