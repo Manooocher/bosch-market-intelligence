@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -59,14 +59,20 @@ const refuse = (code: string) =>
 
 function show(path = '/shipments/1') {
   const { container } = render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={queryClient}>
       <ToastProvider>
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks(); // so each test counts its own requests
+});
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/" element={<Header onMenuClick={() => {}} />} />
             <Route path="/shipments/new" element={<ShipmentFormPage />} />
             <Route path="/shipments/:id" element={<ShipmentDetailPage />} />
+let queryClient: QueryClient;
           </Routes>
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         </MemoryRouter>
       </ToastProvider>
     </QueryClientProvider>,
@@ -75,6 +81,7 @@ function show(path = '/shipments/1') {
 }
 
 describe('shipment result and rate', () => {
+            <Route path="/shipments/:id/edit" element={<ShipmentFormPage />} />
   it('has types that agree with the contract, and turns only decimal strings into numbers', () => {
     const example = contract.split('`GET /api/shipments/{id}`')[1].split('```json')[1].split('```')[0];
     expect(JSON.parse(example)).toEqual(stored);
@@ -146,6 +153,30 @@ describe('shipment result and rate', () => {
     expect(page).toHaveTextContent('۲۰۵٬۰۰۰');
     expect(page).not.toHaveTextContent('English');
     expect(screen.getByLabelText('نرخ خودکار')).toBeChecked();
+  });
+
+  it('keeps what the user typed when the shipment is loaded again', async () => {
+    show('/shipments/1/edit');
+    const price = await screen.findByDisplayValue('100');
+    await userEvent.clear(price);
+    await userEvent.type(price, '540');
+    shipment = { ...draft, automatic_rate: { ...automatic, age_seconds: 12660 } };
+    await act(async () => {
+      await queryClient.refetchQueries();
+      await new Promise((resolve) => setTimeout(resolve, 50)); // the query tells the page in a later timer
+    });
+    expect(apiClient.get).toHaveBeenCalledTimes(2);
+    expect(screen.getByDisplayValue('540')).toBe(price);
+  });
+
+  it('fills the form with the present shipment, not with an outdated copy', async () => {
+    shipment = { ...draft, name: 'Edited shipment' };
+    show('/shipments/1');
+    await screen.findByText('Edited shipment');
+    shipment = { ...draft, name: 'Edited again' };
+    await queryClient.invalidateQueries({ refetchType: 'none' });
+    await userEvent.click(screen.getByRole('button', { name: 'ویرایش' }));
+    expect(await screen.findByDisplayValue('Edited again')).toBeInTheDocument();
   });
 
   it('has no label in Rial and none that says live, on any page', () => {

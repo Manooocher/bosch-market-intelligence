@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Plus, Trash2, ArrowRight, Calculator } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -69,7 +69,7 @@ export function ShipmentFormPage() {
   const shipmentId = id ? Number(id) : null;
   const isEdit = shipmentId != null && !Number.isNaN(shipmentId);
 
-  const { data: existing, isLoading: loadingExisting } = useShipment(isEdit ? shipmentId : null);
+  const { data: existing, isFetching } = useShipment(isEdit ? shipmentId : null);
 
   const {
     register,
@@ -109,9 +109,13 @@ export function ShipmentFormPage() {
     0,
   );
 
-  // Preload existing shipment values in edit mode (idempotent on arrival).
+  // The form is filled once per shipment, when no request is on its way that would bring newer values. Each later
+  // answer is a new object, if only because the rate got older, and must not replace what the user typed.
+  const [filledId, setFilledId] = useState<number | null>(null);
+  const mustFill = isEdit && filledId !== shipmentId;
   useEffect(() => {
-    if (isEdit && existing) {
+    if (mustFill && existing && !isFetching) {
+      setFilledId(shipmentId);
       reset({
         name: existing.name,
         notes: existing.notes ?? '',
@@ -128,7 +132,7 @@ export function ShipmentFormPage() {
         })),
       });
     }
-  }, [isEdit, existing, reset]);
+  }, [mustFill, existing, isFetching, shipmentId, reset]);
 
   const saveMutation = useMutation({
     mutationFn: (values: ShipmentFormValues) => {
@@ -165,7 +169,7 @@ export function ShipmentFormPage() {
   // Finalizing cannot be undone, so it is only on the shipment page, where the user sees the result first.
   const submit = handleSubmit((values) => saveMutation.mutate(values));
 
-  if (isEdit && loadingExisting) {
+  if (mustFill && isFetching) {
     return (
       <div>
         <h1 className="text-2xl font-bold text-slate-800 mb-6">ویرایش محموله</h1>
