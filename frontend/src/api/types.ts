@@ -23,10 +23,10 @@ export interface RawProductItem {
   max_price_rial: number;
   avg_price_rial: number;
   median_price_rial: number;
-  min_price_usd: number;
-  max_price_usd: number;
-  avg_price_usd: number;
-  median_price_usd: number;
+  min_price_usd: number | null; // null: the stored values are 10 times too high
+  max_price_usd: number | null;
+  avg_price_usd: number | null;
+  median_price_usd: number | null;
   competition_score: number;
   margin_vs_min_pct: number | null;      // from backend join
   margin_vs_min_rial: number | null;     // from backend join
@@ -113,9 +113,10 @@ export interface RawMarketOverview {
   products_with_sellers: number;
   avg_sellers_per_product: number;
   avg_competition_score: number;
-  usd_irt_rate: number;
-  usd_irt_source: string;
-  usd_irt_updated_at: string | null; // null when falling back (no monitor data)
+  exchange_rate: ExchangeRate | null;
+  usd_irt_rate: number | null; // deprecated, like the next two: use exchange_rate
+  usd_irt_source: string | null;
+  usd_irt_updated_at: string | null;
   last_monitor_run: RawLastMonitorRun | null;
 }
 
@@ -174,15 +175,17 @@ export interface MarketOverview {
   products_with_sellers: number;
   avg_sellers_per_product: number;
   avg_competition_score: number;
-  usd_irt_rate: number;
   last_updated_at: string | null; // from last_monitor_run.finished_at
   last_monitor_run: RawLastMonitorRun | null;
 }
 
+/** The automatic rate. 'monitor': a crawler run had fetched it from Tabdeal. */
 export interface ExchangeRate {
-  rate: number;
-  source: string;
-  fetched_at: string | null; // null when the backend fell back to a default rate
+  toman_per_usdt: number;
+  source: 'tabdeal' | 'monitor';
+  fetched_at: string; // at the source
+  age_seconds: number;
+  is_stale: boolean; // older than 24 hours
 }
 
 // FastAPI standard error shape: {"detail": "message"}

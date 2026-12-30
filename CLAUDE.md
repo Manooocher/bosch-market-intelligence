@@ -212,13 +212,9 @@ CI is the base gate and is not an agent: no merge on red, and no role may edit C
 Checked against the code on 2026-12-29 at `a135d8c`. Evidence with line numbers is in `docs/cto/BASELINE.md`. Everything here is **open**. The pull request that fixes an item deletes it here; its test and commit go to "Resolved debt" in `docs/cto/RISK_REGISTER.md`.
 
 **Money and shipments**
-- The rate is Toman per USDT but is treated as Rial. `api/services/shipment_calculator.py` divides it by 10, so landed cost in Toman is 10 times too low. `crawler/currency.py` multiplies prices by 10, so stored `*_price_usd` values are 10 times too high. Existing tests assert the wrong results.
-- USD and USDT are treated as equal, with no stated assumption.
-- Rate provenance is lost: a monitor or fallback rate gets the current time and is later reported as `tabdeal-cached` (`api/services/exchange_rate.py`). Shipments ignore the source of their rate.
-- A finalized shipment is recalculated on every read with the newest rate and market price (`api/routers/shipments.py`). Finalizing stores the rate and the per-unit allocated and landed cost in USD; the Toman result, the market prices used and the margins are not stored.
-- Shipment "margin" is divided by landed cost, which is markup.
-- Floats in money paths: `api/services/exchange_rate.py`, `api/schemas/shipments.py`.
-- `*_price_rial` columns store Toman, and several UI labels say Rial. Store price is a string parsed on every request.
+- `*_price_usd` values of a run without `exchange_rate_toman_per_usdt` are 10 times too high, or 0 without a price. They are not corrected; the product API returns null for all USD prices.
+- Shipments that were finalized before revision `0002` have no stored result until their correction (D-019, D-030).
+- `*_price_rial` columns store Toman. Store price is a string parsed on every request.
 
 **Price position**
 - Shown as profit: `api/routers/margins.py`, the "حاشیه سود" page and `PriceComparisonCards` present `store price - market price` as margin with "سودآور / زیان".

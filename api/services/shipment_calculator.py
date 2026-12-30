@@ -2,15 +2,14 @@
 
 Pure functions — no DB access, no I/O.
 
-Unit conventions (IMPORTANT):
-  - latest_prices.*_price_rial columns actually store TOMAN (see earlier
-    bugfix: the /10 division was removed). So market_prices are TOMAN.
-  - exchange_rate_rial is IRR per USD (Rial per USD). Toman per USD =
-    exchange_rate_rial / 10.
-  - landed_cost_toman = landed_cost_usd * (exchange_rate_rial / 10).
+Market prices and results are Toman, purchase prices and costs USD. The rate is Toman per USD;
+where it comes from is not known here. For a market price P and landed cost C (D-016):
+gross margin = (P - C) / P, markup = (P - C) / C.
 """
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
+
+from db.money import round_half_up, usd_to_toman
 
 
 @dataclass
@@ -40,17 +39,20 @@ class ItemResult:
     quantity: int
     unit_price_usd: Decimal
     total_value_usd: Decimal
-    allocated_cost_usd: Decimal
-    allocated_cost_per_unit_usd: Decimal
-    landed_cost_per_unit_usd: Decimal
-    landed_cost_per_unit_toman: Decimal | None
-    # Market comparison (filled if market data available)
-    market_min_toman: Decimal | None = None
-    market_median_toman: Decimal | None = None
-    margin_vs_min_toman: Decimal | None = None
-    margin_vs_min_pct: float | None = None
-    margin_vs_median_toman: Decimal | None = None
-    margin_vs_median_pct: float | None = None
+    # None where costs have no share by value: no item has a purchase price.
+    allocated_cost_usd: Decimal | None
+    allocated_cost_per_unit_usd: Decimal | None
+    landed_cost_per_unit_usd: Decimal | None
+    landed_cost_per_unit_toman: int | None
+    # Two scenarios, a sale at market minimum and at market median. None where a value is missing.
+    market_min_toman: int | None = None
+    market_median_toman: int | None = None
+    margin_vs_min_toman: int | None = None
+    gross_margin_at_market_min_pct: Decimal | None = None
+    markup_at_market_min_pct: Decimal | None = None
+    margin_vs_median_toman: int | None = None
+    gross_margin_at_market_median_pct: Decimal | None = None
+    markup_at_market_median_pct: Decimal | None = None
     is_profitable: bool | None = None
 
 
@@ -59,14 +61,20 @@ class ShipmentCalcResult:
     """Output: full shipment calculation."""
     total_value_usd: Decimal
     total_costs_usd: Decimal
-    exchange_rate_rial: int | None
     items: list[ItemResult]
+
+
+def _scenario(price_toman: int, landed_toman: int) -> tuple[int, Decimal, Decimal | None]:
+    """Profit in Toman, gross margin and markup in percent, for a sale at this price. No markup on a cost of 0."""
+    profit = price_toman - landed_toman
+    return (profit, round_half_up(Decimal(profit) / price_toman * 100, "0.1"),
+            round_half_up(Decimal(profit) / landed_toman * 100, "0.1") if landed_toman else None)
 
 
 def calculate_shipment(
     items: list[ShipmentItemCalc],
     costs: list[ShipmentCostCalc],
-    exchange_rate_rial: int | None,
+    toman_per_usd: int | None,
     market_prices: dict[str, dict] | None = None,
 ) -> ShipmentCalcResult:
     """
@@ -78,24 +86,16 @@ def calculate_shipment(
     market_prices: dict mapping SKU -> {"min_toman": int, "median_toman": int}
     (TOMAN values; latest_prices.*_price_rial are stored as Toman).
     """
-    if not items:
-        return ShipmentCalcResult(
-            total_value_usd=Decimal("0"),
-            total_costs_usd=Decimal("0"),
-            exchange_rate_rial=exchange_rate_rial,
-            items=[],
-        )
-
     # Step 1: Calculate total values
-    total_value_usd = sum(i.unit_price_usd * i.quantity for i in items)
-    total_costs_usd = sum(c.amount_usd for c in costs)
+    total_value_usd = sum((i.unit_price_usd * i.quantity for i in items), Decimal("0"))
+    total_costs_usd = sum((c.amount_usd for c in costs), Decimal("0"))
 
     if total_value_usd == 0:
-        # Edge case: all items have $0 price
+        # Edge case: no items, or all items have $0 price. Costs then have no share by value: unknown, not 0.
+        allocated = None if total_costs_usd else Decimal("0")
         return ShipmentCalcResult(
             total_value_usd=Decimal("0"),
             total_costs_usd=total_costs_usd,
-            exchange_rate_rial=exchange_rate_rial,
             items=[
                 ItemResult(
                     item_id=i.item_id,
@@ -104,9 +104,9 @@ def calculate_shipment(
                     quantity=i.quantity,
                     unit_price_usd=i.unit_price_usd,
                     total_value_usd=Decimal("0"),
-                    allocated_cost_usd=Decimal("0"),
-                    allocated_cost_per_unit_usd=Decimal("0"),
-                    landed_cost_per_unit_usd=i.unit_price_usd,
+                    allocated_cost_usd=allocated,
+                    allocated_cost_per_unit_usd=allocated,
+                    landed_cost_per_unit_usd=None if total_costs_usd else i.unit_price_usd,
                     landed_cost_per_unit_toman=None,
                 )
                 for i in items
@@ -127,10 +127,7 @@ def calculate_shipment(
         landed_usd = item.unit_price_usd + allocated_per_unit
 
         # Convert to Toman if exchange rate available
-        landed_toman = None
-        if exchange_rate_rial and exchange_rate_rial > 0:
-            rate_toman_per_usd = Decimal(str(exchange_rate_rial)) / Decimal("10")
-            landed_toman = (landed_usd * rate_toman_per_usd).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        landed_toman = usd_to_toman(landed_usd, toman_per_usd) if toman_per_usd else None
 
         result = ItemResult(
             item_id=item.item_id,
@@ -139,7 +136,7 @@ def calculate_shipment(
             quantity=item.quantity,
             unit_price_usd=item.unit_price_usd,
             total_value_usd=item_total_value,
-            allocated_cost_usd=allocated_total,
+            allocated_cost_usd=round_half_up(allocated_total, "0.01"),
             allocated_cost_per_unit_usd=allocated_per_unit.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
             landed_cost_per_unit_usd=landed_usd.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
             landed_cost_per_unit_toman=landed_toman,
@@ -148,31 +145,19 @@ def calculate_shipment(
         # Step 3: Market comparison (if available)
         if market_prices and item.sku and item.sku in market_prices:
             mp = market_prices[item.sku]
-            min_toman = mp.get("min_toman")
-            median_toman = mp.get("median_toman")
-
-            if landed_toman and min_toman:
-                result.market_min_toman = Decimal(str(min_toman))
-                margin_min = result.market_min_toman - landed_toman
-                result.margin_vs_min_toman = margin_min
-                result.margin_vs_min_pct = float(
-                    (margin_min / landed_toman * 100).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
-                ) if landed_toman > 0 else None
-                result.is_profitable = margin_min > 0
-
-            if landed_toman and median_toman:
-                result.market_median_toman = Decimal(str(median_toman))
-                margin_median = result.market_median_toman - landed_toman
-                result.margin_vs_median_toman = margin_median
-                result.margin_vs_median_pct = float(
-                    (margin_median / landed_toman * 100).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
-                ) if landed_toman > 0 else None
+            result.market_min_toman = mp["min_toman"]
+            result.market_median_toman = mp["median_toman"]
+            if landed_toman is not None:
+                (result.margin_vs_min_toman, result.gross_margin_at_market_min_pct,
+                 result.markup_at_market_min_pct) = _scenario(mp["min_toman"], landed_toman)
+                (result.margin_vs_median_toman, result.gross_margin_at_market_median_pct,
+                 result.markup_at_market_median_pct) = _scenario(mp["median_toman"], landed_toman)
+                result.is_profitable = result.margin_vs_min_toman > 0
 
         results.append(result)
 
     return ShipmentCalcResult(
         total_value_usd=total_value_usd,
         total_costs_usd=total_costs_usd,
-        exchange_rate_rial=exchange_rate_rial,
         items=results,
     )

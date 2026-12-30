@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Plus, Trash2, ArrowRight, Calculator } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -11,6 +11,7 @@ import { useToast } from '../hooks/useToast';
 import { apiErrorMessage } from '../utils/error';
 import { COST_TYPE_LABELS, COST_TYPES } from '../utils/shipmentCosts';
 import { Card } from '../components/ui/Card';
+import { ErrorState } from '../components/ui/ErrorState';
 import { formatNumber } from '../utils/format';
 
 /* ── Zod schemas ────────────────────────────────────────────────────────────
@@ -61,6 +62,7 @@ const emptyCost = { cost_type: 'shipping' as const, description: '', amount_usd:
 
 /* ── Page ────────────────────────────────────────────────────────────────── */
 
+/** The form of one shipment: the routes in App.tsx mount another one for another shipment. */
 export function ShipmentFormPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -69,7 +71,7 @@ export function ShipmentFormPage() {
   const shipmentId = id ? Number(id) : null;
   const isEdit = shipmentId != null && !Number.isNaN(shipmentId);
 
-  const { data: existing, isLoading: loadingExisting } = useShipment(isEdit ? shipmentId : null);
+  const { data: existing, isSuccess, fetchStatus, refetch } = useShipment(isEdit ? shipmentId : null);
 
   const {
     register,
@@ -109,9 +111,15 @@ export function ShipmentFormPage() {
     0,
   );
 
-  // Preload existing shipment values in edit mode (idempotent on arrival).
+  // The form is filled once, by a request that succeeded, and is not shown before: an old copy from the cache or an
+  // empty form could be saved over the shipment. A paused request (offline, hidden tab) has not succeeded yet. Each
+  // later answer is a new object, if only because the rate got older, and must not replace what the user typed.
+  const [filled, setFilled] = useState(false);
+  const mustFill = isEdit && !filled;
+  const isLoaded = isSuccess && fetchStatus === 'idle';
   useEffect(() => {
-    if (isEdit && existing) {
+    if (mustFill && isLoaded) {
+      setFilled(true);
       reset({
         name: existing.name,
         notes: existing.notes ?? '',
@@ -128,10 +136,10 @@ export function ShipmentFormPage() {
         })),
       });
     }
-  }, [isEdit, existing, reset]);
+  }, [mustFill, isLoaded, existing, reset]);
 
   const saveMutation = useMutation({
-    mutationFn: async ({ values, finalize }: { values: ShipmentFormValues; finalize: boolean }) => {
+    mutationFn: (values: ShipmentFormValues) => {
       const payload: ShipmentCreateInput = {
         name: values.name.trim(),
         notes: values.notes?.trim() || null,
@@ -149,17 +157,12 @@ export function ShipmentFormPage() {
             amount_usd: Number(c.amount_usd) || 0,
           })),
       };
-      const created = isEdit
-        ? await shipmentsApi.update(shipmentId as number, payload)
-        : await shipmentsApi.create(payload);
-      if (finalize && created.id) {
-        await shipmentsApi.finalize(created.id);
-      }
-      return created;
+      return isEdit ? shipmentsApi.update(shipmentId as number, payload) : shipmentsApi.create(payload);
     },
     onSuccess: (created) => {
       toast.success(isEdit ? 'محموله با موفقیت به‌روزرسانی شد' : 'محموله با موفقیت ایجاد شد');
       queryClient.invalidateQueries({ queryKey: ['shipments'] });
+      queryClient.invalidateQueries({ queryKey: ['shipment', created.id] }); // the result was calculated for the old items
       navigate(`/shipments/${created.id}`);
     },
     onError: (err: unknown) => {
@@ -167,16 +170,15 @@ export function ShipmentFormPage() {
     },
   });
 
-  // Two submit paths — save-as-draft, or save-and-finalize — both run the same
-  // validation first via handleSubmit, then pass a `finalize` flag to the mutation.
-  const submit = handleSubmit((values) => saveMutation.mutate({ values, finalize: false }));
-  const submitAndFinalize = handleSubmit((values) => saveMutation.mutate({ values, finalize: true }));
+  // Finalizing cannot be undone, so it is only on the shipment page, where the user sees the result first.
+  const submit = handleSubmit((values) => saveMutation.mutate(values));
 
-  if (isEdit && loadingExisting) {
+  if (mustFill) {
     return (
       <div>
         <h1 className="text-2xl font-bold text-slate-800 mb-6">ویرایش محموله</h1>
-        <div className="h-64 bg-slate-100 rounded-xl animate-pulse" />
+        {isLoaded || fetchStatus !== 'idle' ? <div className="h-64 bg-slate-100 rounded-xl animate-pulse" />
+          : <ErrorState message="اطلاعات فعلی محموله دریافت نشد و بدون آن ویرایش ممکن نیست." onRetry={() => refetch()} />}
       </div>
     );
   }
@@ -480,14 +482,6 @@ export function ShipmentFormPage() {
           className="px-5 py-2.5 bg-white border border-indigo-600 text-indigo-600 hover:bg-indigo-50 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
         >
           {saveMutation.isPending ? 'در حال ذخیره...' : 'ذخیره پیش‌نویس'}
-        </button>
-        <button
-          type="button"
-          onClick={() => void submitAndFinalize()}
-          disabled={saveMutation.isPending}
-          className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
-        >
-          {saveMutation.isPending ? 'در حال ذخیره...' : 'ذخیره و نهایی‌سازی'}
         </button>
         <button
           type="button"

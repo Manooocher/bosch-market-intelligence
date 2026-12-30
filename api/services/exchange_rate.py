@@ -1,161 +1,96 @@
-"""Real-time exchange rate fetcher with intelligent caching.
+"""The automatic exchange rate, in Toman per USDT.
 
-Fetches the USD/IRR (Rial-per-USD) rate from the Tabdeal API on demand and
-caches it in-memory for 1 hour. Falls back to the latest completed
-``monitor_runs`` row, then to a hard-coded estimate, so the endpoint never
-returns 0/None.
-
-Source values returned in the ``source`` field:
-    - ``tabdeal-live``  : fresh rate fetched from Tabdeal this request
-    - ``tabdeal-cached``: fresh rate served from the in-memory cache
-    - ``monitor``        : used the latest completed monitor run (Tabdeal down)
-    - ``fallback``       : hard-coded estimate (all sources failed)
+Tabdeal is asked at most once per hour. When it does not answer in time, the newest rate that was really
+fetched is used: the last one of this process, or the one a crawler run stored. Each keeps its own
+source and time, so its age is real. There is no built-in estimate: without a rate the result is None.
 """
 
 import asyncio
 import httpx
 import logging
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from db.models import MonitorRun
+from db.money import CLOCK_TOLERANCE, UsdtRate, toman_per_usdt_from_order_book
 
 logger = logging.getLogger(__name__)
 
-# Cache configuration
-CACHE_TTL_SECONDS = 3600  # 1 hour
-FALLBACK_RATE_RIAL = 187790  # Rial per USD
+CACHE_TTL = timedelta(hours=1)
+RETRY_AFTER_FAILURE = timedelta(minutes=5)  # a request does not have to wait for a source that is down
+FETCH_LIMIT = timedelta(seconds=8)  # for the whole request: the page gives up after 15 seconds
 TABDEAL_URL = "https://api1.tabdeal.org/r/api/v1/depth?symbol=USDTIRT&limit=1"
 
-# In-memory cache
-_rate_cache: dict = {
-    "value": None,
-    "timestamp": None,
-    "source": None,
-}
+_last_rate: UsdtRate | None = None
+_next_fetch_at: datetime | None = None
+_wait = CACHE_TTL  # from the last request to _next_fetch_at
+_fetch_lock = asyncio.Lock()  # one request at a time: other callers wait for its answer
 
 
-async def fetch_from_tabdeal(timeout: float = 10.0) -> Optional[int]:
-    """
-    Fetch the current USD/IRR rate from the Tabdeal API.
+def utc_now() -> datetime:
+    """The clock for rates and shipments: tests replace it to reach an exact age."""
+    return datetime.now(timezone.utc)
 
-    Returns:
-        Exchange rate in Rial per USD, or None if the fetch fails.
-    """
+
+async def fetch_from_tabdeal() -> int | None:
+    """The current rate in Toman per USDT, or None if the fetch fails."""
     try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        async with asyncio.timeout(FETCH_LIMIT.total_seconds()), httpx.AsyncClient(timeout=None) as client:
             response = await client.get(TABDEAL_URL)
             response.raise_for_status()
-
-            data = response.json()
-            asks = data.get("asks", [])
-
-            if not asks or not asks[0]:
-                logger.warning("Tabdeal API returned no asks")
-                return None
-
-            # asks[0][0] is the best ask price (string like "185703.000...")
-            rate_str = str(asks[0][0])
-            rate = int(float(rate_str))
-
-            if rate <= 0:
-                logger.warning(f"Tabdeal returned invalid rate: {rate}")
-                return None
-
-            logger.info(f"Fetched live rate from Tabdeal: {rate} Rial/USD")
-            return rate
-
-    except (httpx.RequestError, httpx.HTTPStatusError, ValueError, KeyError, TypeError) as e:
-        logger.warning(f"Failed to fetch from Tabdeal: {e}")
+            rate = toman_per_usdt_from_order_book(response.json())
+    except (httpx.RequestError, httpx.HTTPStatusError, TimeoutError, ValueError) as e:
+        logger.warning(f"Failed to fetch from Tabdeal: {e!r}")
         return None
+    logger.info(f"Tabdeal: {rate} Toman per USDT")
+    return rate
 
 
-async def get_latest_monitor_run_rate(session: AsyncSession) -> Optional[int]:
+async def get_latest_monitor_run_rate(session: AsyncSession) -> UsdtRate | None:
+    """The newest rate that a crawler run fetched from Tabdeal, with the start of that run as its time.
+
+    A run whose source is "fallback" stored the hard-coded estimate that the crawler used to have.
+    A run dated in the future is left out, so that it does not hide an older one with a known age.
     """
-    Get the exchange rate from the latest successful monitor run.
-
-    Used as a fallback when the live fetch fails.
-    """
-    try:
-        stmt = (
-            select(MonitorRun.exchange_rate_rial)
-            .where(MonitorRun.status == "completed")
-            .where(MonitorRun.exchange_rate_rial.isnot(None))
-            .where(MonitorRun.exchange_rate_rial > 0)
-            .order_by(MonitorRun.id.desc())
-            .limit(1)
-        )
-        result = await session.execute(stmt)
-        rate = result.scalar()
-
-        if rate and rate > 0:
-            logger.info(f"Using monitor_runs rate: {rate} Rial/USD")
-            return rate
-        return None
-    except Exception as e:  # noqa: BLE001 - defensive fallback boundary
-        logger.error(f"Failed to read monitor_runs: {e}")
-        return None
+    row = (await session.execute(
+        select(MonitorRun.exchange_rate_rial, MonitorRun.started_at)  # holds Toman per USDT
+        .where(MonitorRun.exchange_rate_source == "tabdeal", MonitorRun.exchange_rate_rial > 0,
+               MonitorRun.started_at <= utc_now() + CLOCK_TOLERANCE)
+        .order_by(MonitorRun.started_at.desc())
+        .limit(1)
+    )).first()
+    return UsdtRate(row.exchange_rate_rial, "monitor", row.started_at) if row else None
 
 
-async def get_fresh_exchange_rate(session: AsyncSession) -> dict:
-    """
-    Get a fresh exchange rate with smart caching.
+async def get_automatic_rate(session: AsyncSession) -> UsdtRate | None:
+    """The rate to use now. It can be stale: the caller checks that."""
+    global _last_rate, _next_fetch_at, _wait
+    async with _fetch_lock:
+        now = utc_now()
+        if _last_rate and _last_rate.is_from_the_future(now):
+            _last_rate = None  # the clock was set back
+        if _next_fetch_at is None or not now < _next_fetch_at <= now + _wait + CLOCK_TOLERANCE:  # due, or set back
+            toman_per_usdt = await fetch_from_tabdeal()
+            _wait = CACHE_TTL if toman_per_usdt else RETRY_AFTER_FAILURE
+            _next_fetch_at = now + _wait
+            if toman_per_usdt:
+                _last_rate = UsdtRate(toman_per_usdt, "tabdeal", now)
 
-    Strategy:
-        1. Check the in-memory cache (TTL: 1 hour).
-        2. If stale/empty, fetch from the Tabdeal API.
-        3. If Tabdeal fails, fall back to ``monitor_runs``.
-        4. As a last resort use the hard-coded estimate.
-        5. Never return 0 or None.
+    if _last_rate and now - _last_rate.fetched_at < CACHE_TTL:
+        return _last_rate
+    rates = [rate for rate in (_last_rate, await get_latest_monitor_run_rate(session)) if rate]
+    return max(rates, key=lambda rate: rate.fetched_at, default=None)
 
-    Returns:
-        {
-            "value": int,      # Rial per USD
-            "source": str,     # tabdeal-live | tabdeal-cached | monitor | fallback
-            "timestamp": str,  # ISO timestamp
-        }
-    """
-    now = datetime.now(timezone.utc)
 
-    # Step 1: Serve from an in-memory cache when it is still fresh.
-    if _rate_cache["value"] and _rate_cache["timestamp"]:
-        age_seconds = (now - _rate_cache["timestamp"]).total_seconds()
-        if age_seconds < CACHE_TTL_SECONDS:
-            logger.debug(
-                f"Using cached rate: {_rate_cache['value']} (age: {age_seconds:.0f}s)"
-            )
-            return {
-                "value": _rate_cache["value"],
-                "source": "tabdeal-cached",
-                "timestamp": _rate_cache["timestamp"].isoformat(),
-            }
-
-    # Step 2: Fetch a live rate from Tabdeal.
-    rate = await fetch_from_tabdeal()
-    if rate:
-        _rate_cache["value"] = rate
-        _rate_cache["timestamp"] = now
-        _rate_cache["source"] = "tabdeal-live"
-        return {"value": rate, "source": "tabdeal-live", "timestamp": now.isoformat()}
-
-    # Step 3: Fall back to the latest completed monitor run.
-    rate = await get_latest_monitor_run_rate(session)
-    if rate:
-        _rate_cache["value"] = rate
-        _rate_cache["timestamp"] = now
-        _rate_cache["source"] = "monitor"
-        return {"value": rate, "source": "monitor", "timestamp": now.isoformat()}
-
-    # Step 4: Hard fallback (should never be reached under normal operation).
-    logger.warning("All rate sources failed, using hard fallback")
-    _rate_cache["value"] = FALLBACK_RATE_RIAL
-    _rate_cache["timestamp"] = now
-    _rate_cache["source"] = "fallback"
-    return {
-        "value": FALLBACK_RATE_RIAL,
-        "source": "fallback",
-        "timestamp": now.isoformat(),
+def describe(rate: UsdtRate | None) -> dict | None:
+    """The rate as the API returns it."""
+    now = utc_now()
+    return rate and {
+        "toman_per_usdt": rate.toman_per_usdt,
+        "source": rate.source,
+        "fetched_at": rate.fetched_at,
+        "age_seconds": max(0, int((now - rate.fetched_at).total_seconds())),
+        "is_stale": rate.is_stale(now),
     }

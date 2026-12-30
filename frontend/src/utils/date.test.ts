@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { freshnessHours } from './date';
+import { formatAge, freshnessHours } from './date';
 
 describe('freshnessHours', () => {
   beforeEach(() => {
@@ -29,5 +29,10 @@ describe('freshnessHours', () => {
 
   it('never returns a negative value for future timestamps', () => {
     expect(freshnessHours('2026-09-09T00:00:00Z')).toBe(0);
+  });
+
+  it('says the age in words, rounded down', () => {
+    const ages = ['2026-09-08T11:01:00Z', '2026-09-07T11:59:59Z', '2026-09-06T12:00:00Z', null].map(formatAge);
+    expect(ages).toEqual(['۵۹ دقیقه پیش', '۲۴ ساعت پیش', '۲ روز پیش', '—']);
   });
 });

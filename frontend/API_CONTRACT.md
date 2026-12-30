@@ -55,10 +55,10 @@ List products with server-side pagination, sorting, search, and category filter.
   "max_price_rial": 139344000,
   "avg_price_rial": 139344000,
   "median_price_rial": 139344000,
-  "min_price_usd": 744518,
-  "max_price_usd": 744518,
-  "avg_price_usd": 744518,
-  "median_price_usd": 744518,
+  "min_price_usd": null,
+  "max_price_usd": null,
+  "avg_price_usd": null,
+  "median_price_usd": null,
   "competition_score": 37,
   "margin_vs_min_pct": -54.8,
   "margin_vs_min_rial": -49344000,
@@ -71,6 +71,7 @@ List products with server-side pagination, sorting, search, and category filter.
 > **Units:** despite the `_rial` names, `*_price_rial` / `margin_*_rial` values
 > are **Toman**. `min_price_rial = 139344000` is the real Torob price in Toman.
 > Margin = Nabkade − market. Negative ⇒ we sell below market.
+> `*_price_usd` are always `null`: older stored values are 10 times too high.
 
 ---
 
@@ -184,7 +185,14 @@ Global market statistics + exchange rate.
   "products_with_sellers": 2,
   "avg_sellers_per_product": 1.0,
   "avg_competition_score": 37.0,
-  "usd_irt_rate": 0,
+  "exchange_rate": {
+    "toman_per_usdt": 200000,
+    "source": "tabdeal",
+    "fetched_at": "2026-08-14T21:15:23Z",
+    "age_seconds": 1800,
+    "is_stale": false
+  },
+  "usd_irt_rate": 200000,
   "usd_irt_source": "tabdeal",
   "usd_irt_updated_at": "2026-08-14T21:15:23Z",
   "last_monitor_run": {
@@ -198,10 +206,13 @@ Global market statistics + exchange rate.
 ```
 
 - The exchange rate is exposed **here** only (no dedicated `/api/exchange-rate`
-  endpoint); the frontend derives `ExchangeRate` from this payload.
+  endpoint). It is **Toman per USDT**, or `null` when there is none: never an estimate.
+- `source`: `tabdeal`, or `monitor` for a rate that a crawler run fetched from Tabdeal.
+  `fetched_at` is the time at the source, also for a cached rate. `is_stale`: older than 24 hours. A rate dated more
+  than 60 seconds in the future is not used; up to that it is a clock difference and `age_seconds` is 0.
+- Tabdeal gets at most 8 seconds to answer; then the last stored rate is returned.
+- Deprecated, the same values: `usd_irt_rate`, `usd_irt_source`, `usd_irt_updated_at`.
 - `last_monitor_run` may be `null` if no run has occurred.
-- Note: `usd_irt_rate` is currently hardcoded/stale at `0` in the backend; the
-  header shows the value as-is.
 
 ---
 
@@ -223,6 +234,139 @@ Global market statistics + exchange rate.
 ```
 
 `monitor` may be `{}` if no run has occurred.
+
+---
+
+## 7. Shipments
+
+**JSON types:** Toman amounts and rates are integers. USD amounts and percentages are decimal **strings**;
+`src/api/shipments.ts` turns them into numbers. A missing value is `null`, never 0.
+
+### `GET /api/shipments/{id}`
+
+```json
+{
+  "id": 1,
+  "name": "Invented shipment",
+  "status": "finalized",
+  "notes": "invented",
+  "result_status": "stored",
+  "calculation_revision": 1,
+  "rate": {
+    "rate_toman_per_usd": 200000,
+    "rate_toman_per_usdt": 200000,
+    "rate_source": "tabdeal",
+    "rate_at": "2026-01-15T06:00:00Z",
+    "rate_entered_by": null,
+    "conversion_basis": "assumed_1_usd_1_usdt",
+    "spread_toman_per_usd": 0
+  },
+  "automatic_rate": null,
+  "inputs_fingerprint": null,
+  "dollar_rate": 200000,
+  "created_at": "2026-01-15T06:00:00Z",
+  "finalized_at": "2026-01-15T07:00:00Z",
+  "total_value_usd": "100",
+  "total_costs_usd": "10",
+  "items": [
+    {
+      "id": 1,
+      "title": "Invented washer",
+      "sku": "INVENTED1",
+      "nabkade_product_id": null,
+      "torob_product_id": "invented-listing",
+      "quantity": 1,
+      "unit_purchase_price_usd": "100",
+      "total_value_usd": "100",
+      "allocated_cost_usd": "10.00",
+      "allocated_cost_per_unit_usd": "10.00",
+      "landed_cost_usd": "110.00",
+      "landed_cost_per_unit_toman": 22000000,
+      "market_min_toman": 27500000,
+      "market_median_toman": 33000000,
+      "market_fetched_at": "2026-01-14T06:00:00Z",
+      "margin_vs_min_toman": 5500000,
+      "gross_margin_at_market_min_pct": "20.0",
+      "markup_at_market_min_pct": "25.0",
+      "margin_vs_median_toman": 11000000,
+      "gross_margin_at_market_median_pct": "33.3",
+      "markup_at_market_median_pct": "50.0",
+      "margin_vs_min_pct": "25.0",
+      "margin_vs_median_pct": "50.0",
+      "is_profitable": true
+    }
+  ],
+  "costs": [{ "id": 1, "cost_type": "shipping", "description": "invented", "amount_usd": "10" }],
+  "message": "finalized"
+}
+```
+
+In a draft these fields differ:
+
+```json
+{
+  "status": "draft",
+  "result_status": "preview",
+  "calculation_revision": null,
+  "automatic_rate": { "toman_per_usdt": 200000, "source": "tabdeal", "fetched_at": "2026-01-15T06:00:00Z", "age_seconds": 12600, "is_stale": false },
+  "inputs_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "finalized_at": null,
+  "message": "not finalized yet: preview at the rate shown"
+}
+```
+
+And in a shipment that was finalized with a manual rate:
+
+```json
+{
+  "rate": {
+    "rate_toman_per_usd": 210000, "rate_toman_per_usdt": null, "rate_source": "manual", "rate_at": "2026-01-15T07:00:00Z",
+    "rate_entered_by": "name", "conversion_basis": "stated_per_usd", "spread_toman_per_usd": null
+  },
+  "dollar_rate": 210000
+}
+```
+
+- `result_status`: `preview` (a draft: calculated now, not stored); `stored` (read from the newest stored
+  calculation, never recalculated); `no_stored_result` (finalized before results were stored: `rate`, every
+  `*_toman`, `*_pct` and `is_profitable` are `null`).
+- `automatic_rate` has the form of `exchange_rate` in section 5. Drafts only.
+- `inputs_fingerprint`: a hash over the inputs of this preview, that is the items, the costs and the market prices
+  with their fetch time, and over the calculation method. It is the same at every rate. Drafts only; it is stored
+  nowhere.
+- `?manual_rate_toman_per_usd=<int>` calculates a draft at that rate, with `rate_source` `manual`. Nothing is stored.
+- `conversion_basis`: `assumed_1_usd_1_usdt` for an automatic rate. A manual rate is `stated_per_usd`; it has no
+  `rate_toman_per_usdt` and no spread.
+- Two scenarios, a sale at market minimum and at market median. For price P and landed cost C the gross margin is
+  (P − C) / P and the markup (P − C) / C. For C = 0 the markup is `null`. `market_fetched_at` is the time of both
+  market prices.
+- Costs are allocated by value. In a draft whose items all cost 0 USD, costs have no share: `allocated_cost_usd`,
+  `allocated_cost_per_unit_usd` and `landed_cost_usd` are `null`. Without costs they are 0.
+- Calculated USD amounts have two decimals; prices, costs and their totals keep the digits that were entered.
+- Deprecated: `margin_vs_min_pct` and `margin_vs_median_pct` (= markup), `dollar_rate` (= `rate.rate_toman_per_usd`).
+
+### `POST /api/shipments/{id}/finalize`
+
+One of these bodies. The answer is the shipment, with `result_status` `stored`.
+
+```json
+{ "rate_source": "automatic", "rate_toman_per_usdt": 200000, "inputs_fingerprint": "aaaa..." }
+{ "rate_source": "manual", "rate_toman_per_usd": 210000, "entered_by": "name", "inputs_fingerprint": "aaaa..." }
+```
+
+- `rate_toman_per_usdt` and `inputs_fingerprint` are the values of the preview that the user saw. The server sets the
+  time of a manual rate.
+- `entered_by` is a typed name. There is no login yet, so it is **not verified**.
+- `409` with `{"detail": {"code", "message"}}`: nothing was written and the other kind of rate was not used. `code`:
+  `rate_missing`, `rate_stale` (older than 24 hours), `rate_changed` (no longer the value shown),
+  `inputs_changed` (the items, costs, market prices or method are not the ones of the preview), `no_purchase_value`
+  (no items, or all cost 0 USD). `422`: invalid body. `400`: already finalized, for example by another request.
+
+### Other shipment endpoints
+
+`POST /api/shipments`, `PUT /api/shipments/{id}` (drafts only) return the shipment. `DELETE /api/shipments/{id}`:
+drafts only. `GET /api/shipments`: a list of `id`, `name`, `status`, `created_at`, `finalized_at`, `item_count`,
+`total_value_usd`, `total_costs_usd`.
 
 ---
 

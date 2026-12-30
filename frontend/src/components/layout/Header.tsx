@@ -1,6 +1,9 @@
 import { Menu, Clock, DollarSign } from 'lucide-react';
 import { useExchangeRate } from '../../hooks/useMarket';
 import { formatPrice } from '../../utils/format';
+import { RATE_SOURCE_LABELS } from '../../utils/exchangeRate';
+import { Badge } from '../ui/Badge';
+import { TimeWithAge } from '../ui/TimeWithAge';
 
 interface HeaderProps {
   /** Opens the mobile sidebar drawer (hamburger menu). */
@@ -9,7 +12,7 @@ interface HeaderProps {
 
 /** Top bar — hamburger menu on mobile plus the exchange-rate chip. */
 export function Header({ onMenuClick }: HeaderProps) {
-  const { data: rate, isLoading } = useExchangeRate();
+  const { data: rate, isLoading, isError } = useExchangeRate();
 
   return (
     <header className="bg-white border-b border-slate-200 px-4 py-4 md:px-6">
@@ -24,33 +27,28 @@ export function Header({ onMenuClick }: HeaderProps) {
         </button>
 
         {/* ── LAST child → LEFT in RTL ──────────────────────────────── */}
-        <div className="flex flex-col gap-1">
-          {/* Exchange rate (always visible) */}
-          <div className="flex items-center gap-2 text-sm">
+        <div className="flex flex-col gap-1 min-w-0">
+          {/* Exchange rate with source, time and age (always visible) */}
+          <div className="flex flex-wrap items-center gap-2 text-sm">
             <DollarSign className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span className="text-slate-600">نرخ دلار:</span>
+            <span className="text-slate-600">نرخ تتر:</span>
             {isLoading ? (
               <span className="h-4 w-16 bg-slate-200 rounded animate-pulse" />
-            ) : rate ? (
-              <span className="font-semibold text-slate-800" dir="ltr">
-                {formatPrice(rate.rate)}
-                <span className="text-xs text-slate-500 ml-1">ریال</span>
-              </span>
             ) : (
-              <span className="text-slate-400">—</span>
-            )}
-            {rate?.source && (
-              <span className="text-xs text-slate-400 hidden sm:inline">
-                ({rate.source === 'tabdeal-live' ? 'لحظه‌ای' : rate.source === 'tabdeal-cached' ? 'کش' : 'آفلاین'})
+              <span className="font-semibold text-slate-800">
+                {rate ? `${formatPrice(rate.toman_per_usdt)} تومان` : isError ? 'بارگذاری نشد' : 'موجود نیست'}
               </span>
             )}
+            {rate?.is_stale && <Badge variant="warning">قدیمی‌تر از ۲۴ ساعت</Badge>}
+            {rate && isError && <Badge variant="warning">بارگذاری دوباره ناموفق بود</Badge>}
           </div>
-
-          {/* Update info — only visible on desktop */}
-          <div className="hidden md:flex items-center gap-2 text-xs text-slate-500">
-            <Clock className="w-3.5 h-3.5" />
-            <span>آپدیت هر ۴ روز</span>
-          </div>
+          {rate && (
+            <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
+              <Clock className="w-3.5 h-3.5" />
+              <span>منبع: {RATE_SOURCE_LABELS[rate.source]}</span>
+              <TimeWithAge at={rate.fetched_at} />
+            </div>
+          )}
         </div>
       </div>
     </header>

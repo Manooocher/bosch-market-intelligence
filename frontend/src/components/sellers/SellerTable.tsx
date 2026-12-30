@@ -43,7 +43,7 @@ export function SellerTable({ sellers, isLoading = false }: SellerTableProps) {
             <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">رتبه</th>
             <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">فروشنده</th>
             <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">شهر</th>
-            <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">قیمت (ریال)</th>
+            <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">قیمت (تومان)</th>
             <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">امتیاز</th>
             <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">موجودی</th>
           </tr>
