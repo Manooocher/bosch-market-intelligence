@@ -158,8 +158,8 @@ def _money_as_text(value, key=""):
 
 
 def _fingerprint(inputs: dict) -> str:
-    """Differs as soon as an item, a cost or a market price with its time is not the one that the user saw."""
-    return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
+    """Differs as soon as an item, a cost, a market price with its time or the method is not the one the user saw."""
+    return hashlib.sha256(json.dumps({"method": METHOD, **inputs}, sort_keys=True).encode()).hexdigest()
 
 
 async def _calculate(session: AsyncSession, shipment_id: int, toman_per_usd: int | None,

@@ -332,7 +332,8 @@ And in a shipment that was finalized with a manual rate:
   `*_toman`, `*_pct` and `is_profitable` are `null`).
 - `automatic_rate` has the form of `exchange_rate` in section 5. Drafts only.
 - `inputs_fingerprint`: a hash over the inputs of this preview, that is the items, the costs and the market prices
-  with their fetch time. It is the same at every rate. Drafts only; it is stored nowhere.
+  with their fetch time, and over the calculation method. It is the same at every rate. Drafts only; it is stored
+  nowhere.
 - `?manual_rate_toman_per_usd=<int>` calculates a draft at that rate, with `rate_source` `manual`. Nothing is stored.
 - `conversion_basis`: `assumed_1_usd_1_usdt` for an automatic rate. A manual rate is `stated_per_usd`; it has no
   `rate_toman_per_usdt` and no spread.
@@ -358,8 +359,8 @@ One of these bodies. The answer is the shipment, with `result_status` `stored`.
 - `entered_by` is a typed name. There is no login yet, so it is **not verified**.
 - `409` with `{"detail": {"code", "message"}}`: nothing was written and the other kind of rate was not used. `code`:
   `rate_missing`, `rate_stale` (older than 24 hours), `rate_changed` (no longer the value shown),
-  `inputs_changed` (the items, costs or market prices are not the ones of the preview), `no_purchase_value` (no items,
-  or all cost 0 USD). `422`: invalid body. `400`: already finalized, for example by another request.
+  `inputs_changed` (the items, costs, market prices or method are not the ones of the preview), `no_purchase_value`
+  (no items, or all cost 0 USD). `422`: invalid body. `400`: already finalized, for example by another request.
 
 ### Other shipment endpoints
 

@@ -5,6 +5,7 @@ sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.par
 
 import unittest
 from decimal import Decimal
+from unittest import mock
 
 from api.services.shipment_calculator import (
     calculate_shipment, ShipmentItemCalc, ShipmentCostCalc,
@@ -136,6 +137,15 @@ class TestShipmentCalculator(unittest.TestCase):
         self.assertEqual(calculated([]), (0, 0, 0, 0, 0, None))
         costs = [ShipmentCostCalc(cost_type="shipping", amount_usd=Decimal("100"))]
         self.assertEqual(calculated(costs), (0, 100, None, None, None, None))
+
+    def test_another_method_gives_another_fingerprint(self):
+        """A result that the user saw before a change of the maths is not the one that would be stored."""
+        from api.routers import shipments  # needs the settings of conftest.py
+        inputs = {"items": [], "costs": []}
+        seen = shipments._fingerprint(inputs)
+        with mock.patch.object(shipments, "METHOD", "another_method"):
+            self.assertNotEqual(shipments._fingerprint(inputs), seen)
+        self.assertEqual(shipments._fingerprint(inputs), seen)
 
 
 if __name__ == "__main__":
