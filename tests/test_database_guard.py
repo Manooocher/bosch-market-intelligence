@@ -1,6 +1,7 @@
 """The test-database guard (tests/support/database_guard.py) and the seed script."""
 
 import os
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -56,6 +57,23 @@ def test_application_settings_alone_fail_in_ci_and_skip_locally(path):
     in_ci, local = _pytest(path, **APPLICATION, **DB_URL, CI="true"), _pytest(path, **APPLICATION, **DB_URL)
     assert in_ci.returncode == 1 and "TEST_DB_PASSWORD not set" in in_ci.stdout
     assert local.returncode == 0 and "TEST_DB_* is not set" in local.stdout and "passed" not in local.stdout
+
+
+@pytest.mark.parametrize("start", [["-m", "crawler.test_infrastructure"], ["crawler/test_infrastructure.py"]])
+def test_direct_run_is_refused_without_a_connection(start, monkeypatch):
+    """Without pytest there is no conftest.py, so no guard: the file itself must refuse."""
+    root = Path(__file__).parents[1]
+    # Set here and not with env=, which would lose this PYTHONPATH: the network guard must stay on it.
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join([os.environ["PYTHONPATH"], str(root)]))
+    monkeypatch.setenv("PGCONNECT_TIMEOUT", "2")  # the listener never answers
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        for name, value in {**APPLICATION, "DB_PORT": str(listener.getsockname()[1])}.items():
+            monkeypatch.setenv(name, value)
+        result = subprocess.run([sys.executable, *start], cwd=root, text=True, capture_output=True, timeout=60)
+        listener.setblocking(False)
+        with pytest.raises(BlockingIOError):  # nothing waits to be accepted
+            listener.accept()
+    assert result.returncode != 0 and "python -m pytest crawler/test_infrastructure.py" in result.stderr
 
 
 @pytest.fixture

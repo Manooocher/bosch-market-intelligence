@@ -247,7 +247,6 @@ Checked against the code on 2026-12-29 at `a135d8c`. Evidence with line numbers 
 **Schema, build and operations**
 - Two database access layers (async SQLAlchemy in the API, raw psycopg2 in the crawler). The API honours `DB_URL`, the crawler ignores it.
 - Backup retention does not work across days, and no restore has been tested.
-- `crawler/test_infrastructure.py` can also run without pytest (`python -m crawler.test_infrastructure`, or as a script with the repository on `PYTHONPATH`). It then bypasses the network and database guards and writes to the configured database. Run it only with pytest.
 - Catalogs are loaded from CSV files; there is no store adapter yet.
 - `README.md` still describes the SQLite-era layout and says the tool compares with purchase prices.
 
