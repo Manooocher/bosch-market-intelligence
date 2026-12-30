@@ -19,7 +19,7 @@ from crawler.torob import TorobCrawler, CrawlerResponse
 from crawler.scheduler import RequestScheduler, WorkItem
 from crawler.circuit_breaker import CircuitBreaker
 from crawler.metrics import MetricsCollector
-from crawler.currency import ExchangeRateFetcher, RialRate, toman_to_usd_cents
+from crawler.currency import ExchangeRateFetcher, UsdtRate, toman_to_usd_cents
 from crawler.statistics import compute_market_stats, MarketStats, filter_outlier_prices
 from crawler.seller_parser import parse_sellers_v2, SellerParseResult
 from crawler.monitor_db import MonitorDB
@@ -101,15 +101,15 @@ class DailyMonitor:
         try:
             # 2. Fetch exchange rate
             rate = self.exchange_rate.fetch()
-            logger.info(f"Exchange rate: {rate.value} IRR/USDT ({rate.source})")
+            logger.info(f"Exchange rate: {rate}")
+            if rate:  # stored at once: the USD prices of this run depend on it, also when the run fails
+                self.db.set_run_rate(self._run_id, rate)
 
             # 3. Load Watch List
             watch_list = self.db.get_watch_list()
             if not watch_list:
                 logger.error("Watch List is empty — aborting")
-                self._finish_run(start_time, {"total": 0, "succeeded": 0, "failed": 0,
-                                                "exchange_rate": rate.value,
-                                                "exchange_rate_source": rate.source})
+                self._finish_run(start_time, {"total": 0, "succeeded": 0, "failed": 0})
                 return {"total": 0, "succeeded": 0, "failed": 0}
 
             logger.info(f"Loaded {len(watch_list)} products from Watch List")
@@ -189,8 +189,6 @@ class DailyMonitor:
                 "total": len(watch_list),
                 "succeeded": total_succeeded,
                 "failed": total_failed,
-                "exchange_rate": rate.value,
-                "exchange_rate_source": rate.source,
                 "duration_ms": duration_ms,
             }
 
@@ -217,7 +215,7 @@ class DailyMonitor:
                                            "error": str(e)})
             raise
 
-    def _process_product(self, item: dict, rate: RialRate) -> ProductMarketData:
+    def _process_product(self, item: dict, rate: UsdtRate | None) -> ProductMarketData:
         """Fetch product sellers from Torob and compute stats.
 
         V3: Uses get_sellers() endpoint — NO search API, NO details API.
@@ -307,10 +305,11 @@ class DailyMonitor:
             product_data.price_dispersion = stats.price_dispersion
             product_data.competition_score = stats.competition_score
 
-            product_data.min_price_usd = toman_to_usd_cents(stats.min_price, rate.value)
-            product_data.max_price_usd = toman_to_usd_cents(stats.max_price, rate.value)
-            product_data.avg_price_usd = toman_to_usd_cents(stats.avg_price, rate.value)
-            product_data.median_price_usd = toman_to_usd_cents(stats.median_price, rate.value)
+            if rate:  # assumes 1 USD = 1 USDT; without a rate the columns keep their 0, which is not a price
+                product_data.min_price_usd = toman_to_usd_cents(stats.min_price, rate.toman_per_usdt)
+                product_data.max_price_usd = toman_to_usd_cents(stats.max_price, rate.toman_per_usdt)
+                product_data.avg_price_usd = toman_to_usd_cents(stats.avg_price, rate.toman_per_usdt)
+                product_data.median_price_usd = toman_to_usd_cents(stats.median_price, rate.toman_per_usdt)
 
             # Store ALL sellers (including out_of_stock) for complete record
             product_data.sellers = [

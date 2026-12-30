@@ -1,10 +1,7 @@
 """Shipments router — CRUD + finalize for the landed-cost module (Phase 7).
 
-Unit conventions:
-  - latest_prices.*_price_rial columns store TOMAN (see earlier bugfix: /10
-    division removed), so market prices are used directly as Toman.
-  - Dollar rate = monitor_runs.exchange_rate_rial (IRR per USD). Toman per USD
-    = exchange_rate_rial / 10.
+Units: market prices are Toman (also in the columns named *_price_rial), purchase prices
+and costs are USD, rates are Toman per USDT or Toman per USD.
 """
 import logging
 from decimal import Decimal
@@ -14,12 +11,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from db.base import get_session
-from db.models import Shipment, ShipmentItem, ShipmentCost, LatestPrice, MonitorRun
+from db.models import Shipment, ShipmentItem, ShipmentCost, LatestPrice
 
 from api.schemas.shipments import (
     ShipmentCreate, ShipmentUpdate, ShipmentDetailOut, ShipmentListRow,
     ShipmentCostOut, ItemResultOut,
 )
+from api.services.exchange_rate import get_automatic_rate
 from api.services.shipment_calculator import (
     calculate_shipment, ShipmentItemCalc, ShipmentCostCalc,
 )
@@ -32,14 +30,9 @@ COST_TYPES = ["shipping", "customs", "insurance", "warehouse", "handling", "othe
 
 
 async def get_exchange_rate(session: AsyncSession) -> int | None:
-    """Latest exchange rate (IRR per USD) from the most recent monitor run."""
-    stmt = (
-        select(MonitorRun.exchange_rate_rial)
-        .where(MonitorRun.exchange_rate_rial > 0)
-        .order_by(MonitorRun.id.desc())
-        .limit(1)
-    )
-    return await session.scalar(stmt)
+    """Toman per USD, on the assumption that 1 USD = 1 USDT."""
+    rate = await get_automatic_rate(session)
+    return rate and rate.toman_per_usdt
 
 
 async def get_market_prices(session: AsyncSession, skus: list[str]) -> dict:
@@ -94,9 +87,13 @@ def _calc_to_item_result(item: ShipmentItem, calc) -> dict:
         "market_min_toman": getattr(calc, "market_min_toman", None),
         "market_median_toman": getattr(calc, "market_median_toman", None),
         "margin_vs_min_toman": getattr(calc, "margin_vs_min_toman", None),
-        "margin_vs_min_pct": getattr(calc, "margin_vs_min_pct", None),
+        "gross_margin_at_market_min_pct": getattr(calc, "gross_margin_at_market_min_pct", None),
+        "markup_at_market_min_pct": getattr(calc, "markup_at_market_min_pct", None),
+        "margin_vs_min_pct": getattr(calc, "markup_at_market_min_pct", None),
         "margin_vs_median_toman": getattr(calc, "margin_vs_median_toman", None),
-        "margin_vs_median_pct": getattr(calc, "margin_vs_median_pct", None),
+        "gross_margin_at_market_median_pct": getattr(calc, "gross_margin_at_market_median_pct", None),
+        "markup_at_market_median_pct": getattr(calc, "markup_at_market_median_pct", None),
+        "margin_vs_median_pct": getattr(calc, "markup_at_market_median_pct", None),
         "is_profitable": getattr(calc, "is_profitable", None),
     }
 
@@ -193,7 +190,7 @@ async def _build_detail(session: AsyncSession, shipment_id: int) -> ShipmentDeta
         name=shipment.name,
         status=shipment.status,
         notes=shipment.notes,
-        dollar_rate=Decimal(str(shipment.dollar_rate)) if shipment.dollar_rate else (Decimal(str(rate)) if rate else None),
+        dollar_rate=shipment.dollar_rate or rate,
         created_at=shipment.created_at,
         finalized_at=shipment.finalized_at,
         total_value_usd=calc.total_value_usd,

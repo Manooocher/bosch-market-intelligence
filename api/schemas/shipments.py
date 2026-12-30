@@ -10,7 +10,7 @@ class ShipmentItemCreate(BaseModel):
     title: str = Field(min_length=1)
     sku: Optional[str] = None
     quantity: int = Field(ge=1)
-    unit_purchase_price_usd: float = Field(ge=0)
+    unit_purchase_price_usd: Decimal = Field(ge=0)
     nabkade_product_id: Optional[str] = None
     torob_product_id: Optional[str] = None
 
@@ -18,7 +18,7 @@ class ShipmentItemCreate(BaseModel):
 class ShipmentCostCreate(BaseModel):
     cost_type: Literal["shipping", "customs", "insurance", "warehouse", "handling", "other"]
     description: Optional[str] = None
-    amount_usd: float = Field(ge=0)
+    amount_usd: Decimal = Field(ge=0)
 
 
 class ShipmentCreate(BaseModel):
@@ -47,14 +47,18 @@ class ItemResultOut(BaseModel):
     allocated_cost_usd: Decimal = Decimal("0")
     allocated_cost_per_unit_usd: Decimal = Decimal("0")
     landed_cost_usd: Decimal = Decimal("0")
-    landed_cost_per_unit_toman: Optional[Decimal] = None
-    # Market comparison
-    market_min_toman: Optional[Decimal] = None
-    market_median_toman: Optional[Decimal] = None
-    margin_vs_min_toman: Optional[Decimal] = None
-    margin_vs_min_pct: Optional[float] = None
-    margin_vs_median_toman: Optional[Decimal] = None
-    margin_vs_median_pct: Optional[float] = None
+    landed_cost_per_unit_toman: Optional[int] = None
+    # Two scenarios: a sale at market minimum and at market median
+    market_min_toman: Optional[int] = None
+    market_median_toman: Optional[int] = None
+    margin_vs_min_toman: Optional[int] = None
+    gross_margin_at_market_min_pct: Optional[Decimal] = None
+    markup_at_market_min_pct: Optional[Decimal] = None
+    margin_vs_median_toman: Optional[int] = None
+    gross_margin_at_market_median_pct: Optional[Decimal] = None
+    markup_at_market_median_pct: Optional[Decimal] = None
+    margin_vs_min_pct: Optional[Decimal] = None  # deprecated: markup_at_market_min_pct
+    margin_vs_median_pct: Optional[Decimal] = None  # deprecated: markup_at_market_median_pct
     is_profitable: Optional[bool] = None
 
 
@@ -81,7 +85,7 @@ class ShipmentDetailOut(BaseModel):
     name: str
     status: str
     notes: Optional[str]
-    dollar_rate: Optional[Decimal]
+    dollar_rate: Optional[int]
     created_at: Optional[datetime]
     finalized_at: Optional[datetime]
     total_value_usd: Decimal

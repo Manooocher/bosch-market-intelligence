@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from db.base import get_session
 from db.models import MarketSnapshot, LatestPrice, MonitorRun
-from api.services.exchange_rate import get_fresh_exchange_rate
+from api.services.exchange_rate import describe, get_automatic_rate
 
 router = APIRouter(prefix="/api/market", tags=["market"])
 
@@ -40,21 +40,17 @@ async def market_overview(session: AsyncSession = Depends(get_session)):
             "status": last_run_row.status,
         }
 
-    # Exchange rate: fetch live from Tabdeal with smart caching, falling back
-    # to the latest completed monitor run, then a hard-coded estimate. The
-    # service guarantees a positive rate and accurate usd_irt_source.
-    rate_info = await get_fresh_exchange_rate(session)
-    usd_rate = rate_info["value"]
-    rate_source = rate_info["source"]
-    rate_updated_at = rate_info["timestamp"]
+    rate = describe(await get_automatic_rate(session))
 
     return {
         "total_products": total,
         "products_with_sellers": products_with_sellers or 0,
         "avg_sellers_per_product": round(float(avg_sellers), 1),
         "avg_competition_score": round(float(avg_competition), 1),
-        "usd_irt_rate": usd_rate,
-        "usd_irt_source": rate_source,
-        "usd_irt_updated_at": rate_updated_at,
+        "exchange_rate": rate,
+        # Deprecated: the same values without a unit in the name.
+        "usd_irt_rate": rate and rate["toman_per_usdt"],
+        "usd_irt_source": rate and rate["source"],
+        "usd_irt_updated_at": rate and rate["fetched_at"],
         "last_monitor_run": run_info,
     }

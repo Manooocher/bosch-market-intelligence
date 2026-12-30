@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
+from db.money import toman_to_usd_cents
+
 logger = logging.getLogger(__name__)
 
 
@@ -37,14 +39,6 @@ def parse_toman(price_str: str) -> int:
         return 0
 
 
-def toman_to_usd_cents(toman_price: int, rial_rate: int) -> int:
-    if rial_rate <= 0 or toman_price <= 0:
-        return 0
-    rial = toman_price * 10
-    cents = (Decimal(str(rial)) * Decimal("100") / Decimal(str(rial_rate)))
-    return int(cents.quantize(Decimal("1")))
-
-
 class FreshnessAnalyzer:
     @staticmethod
     def analyze(fetched_at: datetime | None) -> str:
@@ -59,15 +53,14 @@ class FreshnessAnalyzer:
 
 
 class MarginCalculator:
-    def __init__(self, exchange_rate: int):
-        self._rate = exchange_rate
+    def __init__(self, toman_per_usd: int):
+        self._rate = toman_per_usd
 
     def calculate(self, nabkade_price_toman: int, market_min_rial: int, market_median_rial: int) -> dict:
         if nabkade_price_toman <= 0 or market_min_rial <= 0 or self._rate <= 0:
             return {"margin_vs_min_toman": 0, "margin_vs_median_toman": 0, "margin_vs_min_pct": 0.0, "margin_vs_median_pct": 0.0, "is_profitable": False}
 
-        nabkade_rial = nabkade_price_toman * 10
-        nabkade_usd_cents = int((Decimal(str(nabkade_rial)) * Decimal("100") / Decimal(str(self._rate))).quantize(Decimal("1")))
+        nabkade_usd_cents = toman_to_usd_cents(nabkade_price_toman, self._rate)
         # Market prices are already stored in Toman (despite the _rial column name)
         min_market_toman = market_min_rial
         median_market_toman = market_median_rial

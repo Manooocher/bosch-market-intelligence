@@ -9,9 +9,7 @@ from crawler.statistics import (
     calculate_price_spread, calculate_price_compression, calculate_price_dispersion,
     calculate_competition_score,
 )
-from crawler.currency import (
-    toman_to_usd_cents, toman_to_usd, rial_to_toman,
-)
+from crawler.currency import toman_to_usd, toman_to_usd_cents
 from decimal import Decimal
 
 import unittest
@@ -71,28 +69,23 @@ class TestStatistics(unittest.TestCase):
 
 
 class TestCurrency(unittest.TestCase):
+    """The rate is Toman per USDT. All expected values are calculated by hand."""
+
     def test_toman_to_usd_cents(self):
-        # 50,000,000 Toman = 500,000,000 Rial / 187,790 = 2662.55... USD
-        cents = toman_to_usd_cents(50_000_000, 187790)
-        self.assertEqual(cents, 266255)
+        # 50,000,000 / 200,000 = 250.00 USD = 25,000 cents
+        self.assertEqual(toman_to_usd_cents(50_000_000, 200_000), 25_000)
 
     def test_toman_to_usd_decimal(self):
-        usd = toman_to_usd(50_000_000, 187790)
-        self.assertEqual(usd, Decimal("2662.55"))
+        # 50,000,000 / 187,790 = 266.2548...
+        self.assertEqual(toman_to_usd(50_000_000, 187_790), Decimal("266.25"))
 
-    def test_rial_to_toman(self):
-        self.assertEqual(rial_to_toman(187790), 18779)
+    def test_half_a_cent_is_rounded_up(self):
+        # 1,001 / 200,000 = 0.005005 USD; 1,000 / 200,000 = 0.005 USD; 999 / 200,000 = 0.004995 USD
+        self.assertEqual([toman_to_usd_cents(t, 200_000) for t in (1_001, 1_000, 999)], [1, 1, 0])
 
-    def test_zero_rate(self):
-        self.assertEqual(toman_to_usd_cents(1000, 0), 0)
-        self.assertEqual(toman_to_usd(1000, 0), Decimal("0"))
-
-    def test_integer_arithmetic_no_float(self):
-        # Verify no floating point issues
-        cents = toman_to_usd_cents(39_500_000, 187790)
-        self.assertEqual(cents, 210341)
-        usd = toman_to_usd(39_500_000, 187790)
-        self.assertEqual(usd, Decimal("2103.41"))
+    def test_without_a_rate_there_is_no_amount(self):
+        with self.assertRaises(ArithmeticError):
+            toman_to_usd_cents(1000, 0)
 
 
 if __name__ == "__main__":

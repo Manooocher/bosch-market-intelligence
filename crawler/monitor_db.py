@@ -10,6 +10,7 @@ import logging
 from datetime import datetime, timezone
 
 from db import sync
+from db.money import UsdtRate
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,16 @@ class MonitorDB:
         cur.close()
         return run_id
 
+    def set_run_rate(self, run_id: int, rate: UsdtRate):
+        cur = self.conn.cursor()
+        cur.execute(
+            """UPDATE monitor_runs SET exchange_rate_rial = %s, exchange_rate_source = %s
+               WHERE id = %s""",
+            (rate.toman_per_usdt, rate.source, run_id),
+        )
+        self.conn.commit()
+        cur.close()
+
     def finish_run(self, run_id: int, stats: dict):
         cur = self.conn.cursor()
         cur.execute(
@@ -58,8 +69,6 @@ class MonitorDB:
                 products_total = %s,
                 products_succeeded = %s,
                 products_failed = %s,
-                exchange_rate_rial = %s,
-                exchange_rate_source = %s,
                 duration_ms = %s,
                 status = 'completed'
             WHERE id = %s
@@ -69,8 +78,6 @@ class MonitorDB:
                 stats.get("total", 0),
                 stats.get("succeeded", 0),
                 stats.get("failed", 0),
-                stats.get("exchange_rate", 0),
-                stats.get("exchange_rate_source", ""),
                 stats.get("duration_ms", 0),
                 run_id,
             ),
