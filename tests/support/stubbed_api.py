@@ -24,6 +24,6 @@ async def set_rate(toman_per_usdt: int, age_seconds: int):
     """The rate that Tabdeal gave this long ago, before it went down; 0 for none. The clock stops, so the age is exact."""
     now = datetime.now(timezone.utc)
     exchange_rate.utc_now = lambda: now
-    exchange_rate._next_fetch_at = now + timedelta(days=1)
+    exchange_rate._next_fetch_at = now + exchange_rate.CACHE_TTL
     exchange_rate._last_rate = (
         UsdtRate(toman_per_usdt, "tabdeal", now - timedelta(seconds=age_seconds)) if toman_per_usdt else None)

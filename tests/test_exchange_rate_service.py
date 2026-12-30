@@ -4,6 +4,7 @@ Deterministic: Tabdeal, the stored runs and the clock are replaced. No network, 
 """
 
 import ast
+import asyncio
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -26,6 +27,7 @@ def service(monkeypatch):
     """An empty service at NOW, with Tabdeal down and no stored run. Tests change its parts."""
     monkeypatch.setattr(er, "_last_rate", None)
     monkeypatch.setattr(er, "_next_fetch_at", None)
+    monkeypatch.setattr(er, "_fetch_lock", asyncio.Lock(), raising=False)  # a lock belongs to the loop of one test
     parts = SimpleNamespace(now=NOW, tabdeal=AsyncMock(return_value=None), monitor=AsyncMock(return_value=None))
     parts.rate = lambda: er.get_automatic_rate(None)
     monkeypatch.setattr(er, "utc_now", lambda: parts.now)
@@ -70,6 +72,59 @@ def test_stale_means_older_than_24_hours(service):
     exactly, older = (UsdtRate(185_000, "monitor", NOW - 24 * HOUR - timedelta(seconds=s)) for s in (0, 1))
     assert (er.describe(exactly)["age_seconds"], er.describe(exactly)["is_stale"]) == (86_400, False)
     assert (er.describe(older)["age_seconds"], er.describe(older)["is_stale"]) == (86_401, True)
+
+
+def test_a_time_in_the_future_is_not_fresh(service):
+    """Up to 60 seconds are a difference between two clocks: the age is then 0."""
+    near, far = (UsdtRate(185_000, "monitor", NOW + timedelta(seconds=s)) for s in (60, 61))
+    assert (er.describe(near)["age_seconds"], er.describe(near)["is_stale"]) == (0, False)
+    assert far.is_stale(NOW)
+
+
+@pytest.mark.asyncio
+async def test_a_clock_that_is_set_back_asks_again(service):
+    service.tabdeal.return_value = 185_000
+    await service.rate()
+    service.now -= timedelta(seconds=60)
+    assert await service.rate() == UsdtRate(185_000, "tabdeal", NOW)  # within the tolerance
+    service.now -= 48 * HOUR
+    service.tabdeal.return_value = 186_000
+    assert await service.rate() == UsdtRate(186_000, "tabdeal", service.now)
+    service.now -= 48 * HOUR
+    service.tabdeal.return_value = None
+    assert await service.rate() is None  # the cached rate is from later: not served, however fresh it looks
+    assert service.tabdeal.await_count == 3
+    service.now -= HOUR / 2
+    await service.rate()
+    assert service.tabdeal.await_count == 4  # also after a failure
+
+
+@pytest.mark.asyncio
+async def test_two_callers_make_one_request(service):
+    answer = asyncio.Event()
+
+    async def slow_tabdeal():
+        await answer.wait()
+        return 185_000
+
+    service.tabdeal.side_effect = slow_tabdeal
+    callers = asyncio.gather(service.rate(), service.rate())
+    for _ in range(5):
+        await asyncio.sleep(0)  # both are now in the service
+    answer.set()
+    assert await callers == [UsdtRate(185_000, "tabdeal", NOW)] * 2
+    assert service.tabdeal.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_a_slow_answer_ends_in_the_stored_rate(service, monkeypatch):
+    assert er.FETCH_LIMIT == timedelta(seconds=8)  # the page waits 15 seconds
+    monkeypatch.setattr(er, "FETCH_LIMIT", timedelta(milliseconds=50))
+    monkeypatch.setattr(httpx.AsyncClient, "get", lambda *_: asyncio.sleep(60))
+    monkeypatch.setattr(er, "fetch_from_tabdeal", service.real_fetch)
+    service.monitor.return_value = stored = UsdtRate(190_000, "monitor", NOW - HOUR)
+    async with asyncio.timeout(5):
+        assert await service.rate() == stored
 
 
 @pytest.mark.asyncio

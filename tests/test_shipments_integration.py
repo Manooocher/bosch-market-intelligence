@@ -158,6 +158,11 @@ def _stored(sid):
                    FROM shipment_calculations WHERE shipment_id = %s""", sid)
 
 
+def _monitor_run(toman_per_usdt, hours_from_now):
+    _sql("""INSERT INTO monitor_runs (started_at, exchange_rate_rial, exchange_rate_source, products_total)
+            VALUES (now() + %s * interval '1 hour', %s, 'tabdeal', -1)""", hours_from_now, toman_per_usdt)
+
+
 def _assert_nothing_written(client, sid):
     shipment = client.get(f"/api/shipments/{sid}").json()
     assert (shipment["status"], shipment["finalized_at"], _stored(sid)) == ("draft", None, [])
@@ -219,6 +224,29 @@ def test_automatic_rate_finalizes_only_when_fresh_and_as_shown(client, rate, age
     else:
         assert (response.status_code, response.json()["detail"]["code"]) == (409, reason)
         _assert_nothing_written(client, sid)
+
+
+def test_a_run_dated_in_the_future_does_not_finalize(client):
+    sid = _create(client)
+    _set_rate(client, 0)  # Tabdeal is down
+    _monitor_run(LIVE_RATE, 48)
+    response = _finalize(client, sid, AUTOMATIC)
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "rate_missing"
+    _assert_nothing_written(client, sid)
+
+
+def test_a_monitor_rate_finalizes_and_a_run_in_the_future_does_not_hide_it(client):
+    sid = _create(client)
+    _set_rate(client, 0)
+    _monitor_run(190_000, -3)
+    _monitor_run(LIVE_RATE, 48)
+    assert client.get(f"/api/shipments/{sid}").json()["automatic_rate"]["toman_per_usdt"] == 190_000
+    response = _finalize(client, sid, AUTOMATIC | {"rate_toman_per_usdt": 190_000})
+    assert response.status_code == 200, response.text
+    (row,) = _stored(sid)
+    assert row[:7] == (1, "monitor", 190_000, 190_000, None, "assumed_1_usd_1_usdt", 0)
+    assert abs(datetime.now(timezone.utc) - timedelta(hours=3) - row[7]) < timedelta(minutes=1)
 
 
 @pytest.mark.parametrize(("rate", "age"), [(LIVE_RATE, 0), (LIVE_RATE, 10 * 24 * 3600), (0, 0)])

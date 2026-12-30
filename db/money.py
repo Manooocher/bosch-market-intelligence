@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 MAX_RATE_AGE = timedelta(hours=24)
+CLOCK_TOLERANCE = timedelta(seconds=60)  # a time this far in the future is only the difference between two clocks
 
 
 @dataclass(frozen=True)
@@ -19,8 +20,12 @@ class UsdtRate:
     source: str  # "tabdeal", or "monitor" for a rate that a crawler run had fetched there
     fetched_at: datetime  # at the source
 
+    def is_from_the_future(self, now: datetime) -> bool:
+        """One of the clocks was wrong, so nobody knows how old this rate is."""
+        return self.fetched_at > now + CLOCK_TOLERANCE
+
     def is_stale(self, now: datetime) -> bool:
-        return now - self.fetched_at > MAX_RATE_AGE
+        return self.is_from_the_future(now) or now - self.fetched_at > MAX_RATE_AGE
 
 
 def round_half_up(value: Decimal, step: str = "1") -> Decimal:

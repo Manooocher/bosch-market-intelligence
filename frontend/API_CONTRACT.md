@@ -208,7 +208,9 @@ Global market statistics + exchange rate.
 - The exchange rate is exposed **here** only (no dedicated `/api/exchange-rate`
   endpoint). It is **Toman per USDT**, or `null` when there is none: never an estimate.
 - `source`: `tabdeal`, or `monitor` for a rate that a crawler run fetched from Tabdeal.
-  `fetched_at` is the time at the source, also for a cached rate. `is_stale`: older than 24 hours.
+  `fetched_at` is the time at the source, also for a cached rate. `is_stale`: older than 24 hours. A rate dated more
+  than 60 seconds in the future is not used; up to that it is a clock difference and `age_seconds` is 0.
+- Tabdeal gets at most 8 seconds to answer; then the last stored rate is returned.
 - Deprecated, the same values: `usd_irt_rate`, `usd_irt_source`, `usd_irt_updated_at`.
 - `last_monitor_run` may be `null` if no run has occurred.
 
