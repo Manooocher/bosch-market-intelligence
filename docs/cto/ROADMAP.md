@@ -18,7 +18,7 @@ A phase is finished when every criterion is true and verified by the CTO. A box 
 | **STOP** | The owner confirms: CI green on `main`, `main` protected, Task C authorised | D-035 |
 | Task C | Risk 1 currency, Risk 2 identity, Risk 3 snapshots, Risk 4 missing data | One pull request per risk |
 
-The gate for Task C is D-035 and nothing else. The Phase 0 items that need the server or the owner stay open beside it and must be met before Phase 3, because production recovery comes last.
+The gate for the start of Task C was D-035, met on 2026-12-30. Inside Task C the conditions of D-039 apply: stop after Risk 1, a new confirmation for Risk 2, and an approved script for each data correction. The Phase 0 items that need the server or the owner stay open beside it and must be met before Phase 3, because production recovery comes last.
 Phase 2 is research and needs no code, so it may run beside Phases 0 and 1. All other phases run in order.
 
 ## Phase 0 — Security and containment
@@ -44,7 +44,7 @@ Phase 2 is research and needs no code, so it may run beside Phases 0 and 1. All 
 **Risk 1, currency**
 
 - [ ] Original results of the two finalized shipments are recorded before any fix ships (D-023).
-- [ ] The rate is Toman per USDT everywhere, with value, unit, source, time, freshness and fallback state. A missing rate fails safely.
+- [ ] The rate is Toman per USDT everywhere, with value, unit, source, time, freshness and fallback state. A missing rate fails safely. *D-040 adds: a manual rate in Toman per USD, with source, time and user; an automatic rate older than 24 hours does not finalize a shipment*
 - [ ] USD to USDT conversion names its assumption and any spread or fee.
 - [ ] Test vector passes: price 100 USD, allocated cost 10 USD, rate 200,000 Toman per USDT taken at 1 USD = 1 USDT with no spread, market 27,500,000 Toman; landed 22,000,000 Toman, profit 5,500,000 Toman, gross margin 20.0%, markup 25.0%.
 - [ ] Both finalized shipments keep their original record and have a linked, corrected calculation, recalculated by the reviewer (D-030).
