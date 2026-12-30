@@ -339,6 +339,8 @@ And in a shipment that was finalized with a manual rate:
 - Two scenarios, a sale at market minimum and at market median. For price P and landed cost C the gross margin is
   (P − C) / P and the markup (P − C) / C. For C = 0 the markup is `null`. `market_fetched_at` is the time of both
   market prices.
+- Costs are allocated by value. In a draft whose items all cost 0 USD, costs have no share: `allocated_cost_usd`,
+  `allocated_cost_per_unit_usd` and `landed_cost_usd` are `null`. Without costs they are 0.
 - Calculated USD amounts have two decimals; prices, costs and their totals keep the digits that were entered.
 - Deprecated: `margin_vs_min_pct` and `margin_vs_median_pct` (= markup), `dollar_rate` (= `rate.rate_toman_per_usd`).
 

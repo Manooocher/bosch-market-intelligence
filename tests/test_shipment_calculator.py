@@ -126,12 +126,16 @@ class TestShipmentCalculator(unittest.TestCase):
         self.assertEqual(res.items, [])
 
     def test_zero_total_value(self):
-        items = [_item(1, "A", 5, 0)]
+        """5 units at 0 USD. Without costs a unit costs 0 USD; costs of 100 USD have no share by value (100 * 0 / 0)."""
+        def calculated(costs):
+            res = calculate_shipment([_item(1, "A", 5, 0)], costs, 100000)
+            it = res.items[0]
+            return (res.total_value_usd, res.total_costs_usd, it.allocated_cost_usd, it.allocated_cost_per_unit_usd,
+                    it.landed_cost_per_unit_usd, it.landed_cost_per_unit_toman)
+
+        self.assertEqual(calculated([]), (0, 0, 0, 0, 0, None))
         costs = [ShipmentCostCalc(cost_type="shipping", amount_usd=Decimal("100"))]
-        res = calculate_shipment(items, costs, 100000)
-        # all zero price -> landed = unit price (0), no allocation
-        self.assertEqual(res.total_value_usd, Decimal("0"))
-        self.assertEqual(res.items[0].landed_cost_per_unit_usd, Decimal("0"))
+        self.assertEqual(calculated(costs), (0, 100, None, None, None, None))
 
 
 if __name__ == "__main__":

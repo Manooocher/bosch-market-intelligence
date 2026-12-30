@@ -39,9 +39,10 @@ class ItemResult:
     quantity: int
     unit_price_usd: Decimal
     total_value_usd: Decimal
-    allocated_cost_usd: Decimal
-    allocated_cost_per_unit_usd: Decimal
-    landed_cost_per_unit_usd: Decimal
+    # None where costs have no share by value: no item has a purchase price.
+    allocated_cost_usd: Decimal | None
+    allocated_cost_per_unit_usd: Decimal | None
+    landed_cost_per_unit_usd: Decimal | None
     landed_cost_per_unit_toman: int | None
     # Two scenarios, a sale at market minimum and at market median. None where a value is missing.
     market_min_toman: int | None = None
@@ -90,7 +91,8 @@ def calculate_shipment(
     total_costs_usd = sum((c.amount_usd for c in costs), Decimal("0"))
 
     if total_value_usd == 0:
-        # Edge case: no items, or all items have $0 price
+        # Edge case: no items, or all items have $0 price. Costs then have no share by value: unknown, not 0.
+        allocated = None if total_costs_usd else Decimal("0")
         return ShipmentCalcResult(
             total_value_usd=Decimal("0"),
             total_costs_usd=total_costs_usd,
@@ -102,9 +104,9 @@ def calculate_shipment(
                     quantity=i.quantity,
                     unit_price_usd=i.unit_price_usd,
                     total_value_usd=Decimal("0"),
-                    allocated_cost_usd=Decimal("0"),
-                    allocated_cost_per_unit_usd=Decimal("0"),
-                    landed_cost_per_unit_usd=i.unit_price_usd,
+                    allocated_cost_usd=allocated,
+                    allocated_cost_per_unit_usd=allocated,
+                    landed_cost_per_unit_usd=None if total_costs_usd else i.unit_price_usd,
                     landed_cost_per_unit_toman=None,
                 )
                 for i in items

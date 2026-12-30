@@ -418,6 +418,17 @@ def test_costs_of_a_shipment_without_items_are_shown(client):
     assert (shipment["items"], shipment["total_value_usd"], shipment["total_costs_usd"]) == ([], "0", "2300")
 
 
+def test_costs_without_a_share_by_value_are_null(client):
+    """20 units at 0 USD, costs of 2,300 USD. test_shipment_without_a_purchase_price_is_not_finalized refuses this draft."""
+    items = [PAYLOAD["items"][0] | {"unit_purchase_price_usd": 0}]
+    shipment = client.put(f"/api/shipments/{_create(client)}", json={"items": items}).json()
+    assert (shipment["total_value_usd"], shipment["total_costs_usd"]) == ("0", "2300")
+    (item,) = shipment["items"]
+    assert (item["unit_purchase_price_usd"], item["total_value_usd"]) == ("0", "0")
+    assert {item[key] for key in ("allocated_cost_usd", "allocated_cost_per_unit_usd", "landed_cost_usd",
+                                  "landed_cost_per_unit_toman")} == {None}
+
+
 def test_draft_preview_at_an_automatic_or_a_manual_rate(client):
     sid = _create(client)
     _set_rate(client, LIVE_RATE, 24 * 3600 + 1)
