@@ -1,5 +1,6 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
+import type { ComponentType } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AppLayout } from './components/layout/AppLayout';
@@ -50,6 +51,12 @@ const queryClient = new QueryClient({
   },
 });
 
+/** A page of its own for each shipment: what was typed, chosen or refused for one never shows for another. */
+function PerShipment({ page: Page }: { page: ComponentType }) {
+  const { id = 'new' } = useParams<{ id: string }>();
+  return <Page key={id} />;
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
@@ -66,9 +73,9 @@ export default function App() {
                 <Route path="products/:torobId" element={<ProductDetailPage />} />
                 <Route path="margins" element={<MarginsPage />} />
                 <Route path="shipments" element={<ShipmentsPage />} />
-                <Route path="shipments/new" element={<ShipmentFormPage />} />
-                <Route path="shipments/:id" element={<ShipmentDetailPage />} />
-                <Route path="shipments/:id/edit" element={<ShipmentFormPage />} />
+                <Route path="shipments/new" element={<PerShipment page={ShipmentFormPage} />} />
+                <Route path="shipments/:id" element={<PerShipment page={ShipmentDetailPage} />} />
+                <Route path="shipments/:id/edit" element={<PerShipment page={ShipmentFormPage} />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
             </Routes>

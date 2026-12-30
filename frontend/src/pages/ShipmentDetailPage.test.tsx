@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import contract from '../../API_CONTRACT.md?raw';
+import App from '../App';
 import { apiClient } from '../api/client';
 import { fromRaw } from '../api/shipments';
 import type { Raw, ShipmentDetail } from '../api/shipments';
@@ -283,5 +284,48 @@ describe('shipment result and rate', () => {
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(get).toHaveBeenCalledTimes(before + 1);
     await waitFor(() => expect(page).toHaveTextContent(/۲۰۰٬۰۰۰ تومان.*بارگذاری دوباره ناموفق/));
+  });
+});
+
+describe('one page per shipment, in the routes of the app', () => {
+  /** A jump in the history: the router gets no other page in between. */
+  const goTo = (path: string) => act(() => {
+    window.history.pushState(null, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  const open = (path: string) => {
+    window.history.pushState(null, '', path);
+    render(<App />);
+  };
+
+  it('never shows in the form of a shipment what was typed in the form of a new one', async () => {
+    shipment = { ...draft, id: 7, name: 'Shipment 7' };
+    const name = () => screen.findByLabelText<HTMLInputElement>(/نام محموله/);
+    open('/shipments/7/edit');
+    await screen.findByDisplayValue('Shipment 7');
+    goTo('/shipments/new');
+    const newName = (await name()).value;
+    await userEvent.clear(await name());
+    await userEvent.type(await name(), 'Typed');
+    goTo('/shipments/7/edit');
+    expect({ new: newName, 7: (await name()).value }).toEqual({ new: '', 7: 'Shipment 7' });
+  });
+
+  it('starts with the automatic rate and without the refusal of another shipment', async () => {
+    shipment = { ...draft, id: 8, name: 'Shipment 8' };
+    refuse(409, { code: 'inputs_changed', message: 'English' });
+    open('/shipments/8');
+    await userEvent.click(await screen.findByLabelText('نرخ دستی'));
+    await userEvent.type(screen.getByLabelText('تومان به ازای هر دلار'), '210000');
+    await userEvent.type(screen.getByLabelText(/نام ثبت‌کننده/), 'Invented');
+    await userEvent.click(screen.getByRole('button', { name: 'نمایش نتیجه با این نرخ' }));
+    await screen.findByText('۲۳٬۱۰۰٬۰۰۰'); // 110 USD * 210,000
+    await userEvent.click(await finalize());
+    await screen.findByRole('alert');
+    shipment = { ...draft, id: 9, name: 'Shipment 9' };
+    goTo('/shipments/9');
+    await screen.findByRole('heading', { name: 'Shipment 9' });
+    const automaticRate = screen.getByLabelText<HTMLInputElement>('نرخ خودکار').checked;
+    expect({ automaticRate, refusal: screen.queryByRole('alert')?.textContent }).toEqual({ automaticRate: true, refusal: undefined });
   });
 });
