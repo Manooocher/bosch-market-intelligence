@@ -41,7 +41,7 @@ Labels: V verified, O owner-reported, A assumed, B blocked.
 | R-31 | The code on `main` since `6287c8f` needs revision `0002`. On a database from before Alembic the market overview (with the rate in the header), the health check, the page of a finalized shipment, finalizing and the crawler fail, while drafts still work; seen in the code, not tried | V | open | Do not run this code on an existing database before the adoption script (D-041) | Approve the script |
 | R-32 | A shipment can be finalized with a fresh rate and an old market price. The age is shown and stored, but nothing limits it; market prices in the local database are from 2026-08-16 | V | open | Owner decides whether market prices get an age limit too | Decide |
 | R-33 | Two people who edit the same draft: the last one wins without a warning, and a copy loaded less than 60 seconds ago counts as current | V | open | Version check on saving, with the login in Phase 4 | No |
-| R-34 | When Tabdeal does not answer, an earlier rate of at most 24 hours is used and only its age shows it. `CLAUDE.md` section 4 asks for a fallback state in the API and on the page | V | open | Small pull request: a fallback field, stored with the result, and a text on the page | Allow it, because work is stopped after Risk 1 |
+| R-34 | When Tabdeal does not answer, an earlier rate is used (to finalize: at most 24 hours old). A rate of a crawler run is named as such; for the last rate of the API process only its time and age show it. `CLAUDE.md` section 4 asks for a fallback state in the API and on the page | V | open | Small pull request: a fallback field, stored with the result, and a text on the page | Allow it, because work is stopped after Risk 1 |
 
 ## Resolved debt
 

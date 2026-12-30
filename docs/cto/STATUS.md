@@ -16,7 +16,7 @@ Phase 0: 5 of 15 exit criteria met. Phase 1: 5 of 16. **Work is stopped** after 
 ## Verified
 
 - CI run 52739536295 on `main` at `6287c8f`: python, frontend, docker, secrets and ci-passed are green.
-- The shipment page was rendered with invented data: right to left; at 1440 px the whole result table is visible; at 375 px the page does not scroll sideways, but the result table does, inside its card.
+- The shipment page was rendered with invented data: right to left; at 1440 px the whole result table is visible with the page font; at 375 px the page does not scroll sideways, but the result table does, inside its card.
 - `main` is protected by the ruleset `protect-main`: pull request, `ci-passed` and an up-to-date branch are required, nobody can bypass it.
 - The currency defects are fixed in the code; one rule is not met yet, the fallback state of the rate (R-34). Stored USD prices and the two finalized shipments are not corrected. No matching, snapshot or missing-price defect is fixed yet.
 
