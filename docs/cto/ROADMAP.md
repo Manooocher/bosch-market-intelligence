@@ -27,8 +27,8 @@ Phase 2 is research and needs no code, so it may run beside Phases 0 and 1. All 
 - [x] Database and administration ports in the Compose files bind to loopback only (Task A). *`scripts/ci/check_compose.sh`; `8d7c25b`*
 - [x] CI runs on every push: Python tests on a seeded throwaway database, crawler infrastructure tests, frontend lint, tests, type check and build, Docker build, secret scan (Task B). *Runs on every push to a pull request and every push to `main`; a branch without a pull request gets no run (D-038). Run 52600959455 on `8d7c25b`*
 - [x] Test execution has no route to an external network, and a test proves it (Task B). *True for the test containers of `scripts/ci/python_tests.sh` and `scripts/ci/frontend_checks.sh`, which CI uses; a run outside them has only the guard in the test process. A test proves the missing route for Python (`tests/test_network_guard.py`); for the frontend it comes from `--network none`, and `frontend/src/test/networkGuard.test.ts` proves only the guard (D-038). `8d7c25b`*
-- [ ] Destructive tests refuse to run on a database that is not marked as a test database (Task B). *Met for every run through pytest: `tests/test_database_guard.py`; `8d7c25b`. Open: a direct run of `crawler/test_infrastructure.py` bypasses the guard*
-- [ ] `main` accepts no merge without green CI and review (owner's setting).
+- [x] Destructive tests refuse to run on a database that is not marked as a test database (Task B). *`tests/test_database_guard.py`; `8d7c25b`, and `1c294a6` for a direct run of `crawler/test_infrastructure.py`*
+- [ ] `main` accepts no merge without green CI and review (owner's setting). *Green CI: enforced by the ruleset `protect-main` since 2026-12-30. Review: a written rule only, GitHub does not enforce it with one account (D-040)*
 - [ ] Proxy credentials rotated at the provider (owner). Until verified: not rotated.
 - [ ] The database password in production differs from the published one; Postgres is not reachable from outside the server.
 - [ ] An anonymous request to any shipment path or any write method is refused; the public market pages still answer 200.
@@ -69,7 +69,7 @@ Phase 2 is research and needs no code, so it may run beside Phases 0 and 1. All 
 
 **Foundation**
 
-- [ ] Schema is managed by Alembic; `create_all` no longer runs at start-up.
+- [x] Schema is managed by Alembic; `create_all` no longer runs at start-up. *`tests/test_migrations.py`, `tests/test_config_safety.py`; `ff8831a`. Existing databases get their version by a separate script (D-041)*
 - [ ] Every page shows the age of its data.
 
 ## Phase 2 — Market and demand intelligence
