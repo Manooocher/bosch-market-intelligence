@@ -193,3 +193,23 @@ The two pull requests before Risk 1 are accepted, and #4, which recorded Tasks A
 - **The original results of shipments 46 and 47** (D-023) are recorded by their correction script, before Risk 1 code is used on that database. That is what "before any fix ships" means in `ROADMAP.md`. Merging Risk 1 does not touch them.
 - **Automatic and manual rates differ in kind.** An automatic rate is Toman per USDT and needs the assumption 1 USD = 1 USDT. A manual rate is Toman per USD and needs none. Both are stored as such.
 - **The user of a manual rate is a typed name** until there is a login. It is shown as not verified. The owner asked for the user to be stored and may reject this reading.
+
+**D-042 | 2026-12-30 | CTO**
+Risk 1 is accepted. Written record of the verdicts (see D-038 for the reason; from #8 on they are also comments on the pull request):
+
+| Change | Pull request | Commit approved by the reviewer and accepted by the CTO |
+|---|---|---|
+| Record of the start of Task C | #7 | `30c7392` |
+| Risk 1: currency, manual rate, stored shipment results | #8 | `d0d0239`, after two returns |
+
+`main` is `6287c8f`; CI run 52739536295 on it is green in all five jobs. **Work stops here** until the owner confirms Risk 2 (D-039).
+
+Readings of the CTO that the owner has not stated and may reject:
+- The 24 hours count from the fetch at the source, not from the moment the rate is shown. A rate more than 60 seconds in the future has an unknown age and is not accepted.
+- An automatic rate comes from Tabdeal or, when Tabdeal does not answer, from the newest crawler run that had fetched it there. Both are shown with their source and age. This is not a silent fallback, because the page says which one it is.
+- The manual rate has its own suffix `_toman_per_usd` (`CLAUDE.md` section 4).
+- "Save and finalize" left the form. Finalizing cannot be undone, so the user first sees the result.
+- Finalizing stores the result that the user saw. When the rate, the items, the costs or the market prices changed in between, it is refused and the new result is shown.
+- The age of the market price is shown but does not block finalizing.
+
+The size limit of the brief was raised from 1,400 to 3,150 changed lines, because the owner wants one pull request per risk. The first review read it commit by commit, the second read the corrections and the whole change once, the third read the last corrections.

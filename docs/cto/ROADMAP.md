@@ -28,7 +28,7 @@ Phase 2 is research and needs no code, so it may run beside Phases 0 and 1. All 
 - [x] CI runs on every push: Python tests on a seeded throwaway database, crawler infrastructure tests, frontend lint, tests, type check and build, Docker build, secret scan (Task B). *Runs on every push to a pull request and every push to `main`; a branch without a pull request gets no run (D-038). Run 52600959455 on `8d7c25b`*
 - [x] Test execution has no route to an external network, and a test proves it (Task B). *True for the test containers of `scripts/ci/python_tests.sh` and `scripts/ci/frontend_checks.sh`, which CI uses; a run outside them has only the guard in the test process. A test proves the missing route for Python (`tests/test_network_guard.py`); for the frontend it comes from `--network none`, and `frontend/src/test/networkGuard.test.ts` proves only the guard (D-038). `8d7c25b`*
 - [x] Destructive tests refuse to run on a database that is not marked as a test database (Task B). *`tests/test_database_guard.py`; `8d7c25b`, and `1c294a6` for a direct run of `crawler/test_infrastructure.py`*
-- [ ] `main` accepts no merge without green CI and review (owner's setting). *Green CI: enforced by the ruleset `protect-main` since 2026-12-30. Review: a written rule only, GitHub does not enforce it with one account (D-040)*
+- [ ] `main` accepts no merge without green CI and review (owner's setting). *Green CI: enforced by the ruleset `protect-main` since 2026-12-30. Review: a written rule only, GitHub does not enforce it with one account (D-041)*
 - [ ] Proxy credentials rotated at the provider (owner). Until verified: not rotated.
 - [ ] The database password in production differs from the published one; Postgres is not reachable from outside the server.
 - [ ] An anonymous request to any shipment path or any write method is refused; the public market pages still answer 200.
@@ -44,12 +44,12 @@ Phase 2 is research and needs no code, so it may run beside Phases 0 and 1. All 
 **Risk 1, currency**
 
 - [ ] Original results of the two finalized shipments are recorded before any fix ships (D-023).
-- [ ] The rate is Toman per USDT everywhere, with value, unit, source, time, freshness and fallback state. A missing rate fails safely. *D-040 adds: a manual rate in Toman per USD, with source, time and user; an automatic rate older than 24 hours does not finalize a shipment*
-- [ ] USD to USDT conversion names its assumption and any spread or fee.
-- [ ] Test vector passes: price 100 USD, allocated cost 10 USD, rate 200,000 Toman per USDT taken at 1 USD = 1 USDT with no spread, market 27,500,000 Toman; landed 22,000,000 Toman, profit 5,500,000 Toman, gross margin 20.0%, markup 25.0%.
+- [x] The rate is Toman per USDT everywhere, with value, unit, source, time, freshness and fallback state. A missing rate fails safely. *D-040 adds: a manual rate in Toman per USD, with source, time and user; an automatic rate older than 24 hours does not finalize a shipment. `tests/test_exchange_rate_service.py`, `tests/test_shipments_integration.py`; `6287c8f`*
+- [x] USD to USDT conversion names its assumption and any spread or fee. *Stored with each result and shown: 1 USD = 1 USDT, spread 0. `test_response_has_the_types_of_the_contract`; `6287c8f`*
+- [x] Test vector passes: price 100 USD, allocated cost 10 USD, rate 200,000 Toman per USDT taken at 1 USD = 1 USDT with no spread, market 27,500,000 Toman; landed 22,000,000 Toman, profit 5,500,000 Toman, gross margin 20.0%, markup 25.0%. *`test_vector_calculated_by_hand`; `6287c8f`*
 - [ ] Both finalized shipments keep their original record and have a linked, corrected calculation, recalculated by the reviewer (D-030).
-- [ ] A finalized shipment returns identical figures after the rate and market change (test).
-- [ ] Gross margin and markup are separate fields (D-016).
+- [x] A finalized shipment returns identical figures after the rate and market change (test). *`test_finalized_result_never_changes`; `6287c8f`*
+- [x] Gross margin and markup are separate fields (D-016). *`tests/test_shipment_calculator.py`; `6287c8f`*
 
 **Risk 2, identity**
 

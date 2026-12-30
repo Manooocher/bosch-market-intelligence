@@ -8,9 +8,9 @@ Labels: V verified, O owner-reported, A assumed, B blocked.
 
 | ID | Risk | Label | State | Next action | Needs owner |
 |---|---|---|---|---|---|
-| R-01 | Exchange rate (Toman per USDT) handled as Rial: landed cost 10x too low, shipment profitability overstated, stored USD prices 10x too high | V | open | Task C, Risk 1, authorised (D-039); stored values need a separate script | Approve the script |
+| R-01 | Exchange rate (Toman per USDT) handled as Rial: landed cost 10x too low, shipment profitability overstated, stored USD prices 10x too high | V | **closed for the code**; open for stored values | `tests/test_shipment_calculator.py`, `tests/test_monitor_modules.py`; pull request #8, `d0d0239`. Old USD prices are hidden, not corrected. Next: correction script | Approve the script |
 | R-02 | Original shipment results are not stored; the unit fix or a new run would erase them | V | open | Correction script records them before Risk 1 code is used on a database that has them (D-023, D-030, D-041) | Approve the script |
-| R-03 | Rate is not refreshed: shipments still use the rate of 2026-08-16, while the rate on 2026-12-29 was 59% higher | V | open | Risk 1: store and show source and age; an automatic rate over 24 hours cannot finalize (D-040) | No |
+| R-03 | Rate is not refreshed: shipments still use the rate of 2026-08-16, while the rate on 2026-12-29 was 59% higher | V | **closed for the code** | `tests/test_exchange_rate_service.py`, `test_automatic_rate_finalizes_only_when_fresh_and_as_shown`; pull request #8, `d0d0239` | No |
 | R-04 | Market data is from 2026-08-16 and shown without a clear warning | V | open | Visible age; new data only after recovery | Canary approval |
 | R-05 | 58 auto-accepted prefix links; 27 show another product's price (local database) | V | open | Task C, Risk 2 | Confirm Risk 2 (D-039) |
 | R-06 | Missing market price shown as 0 and "loss" (138 of 332 products in the local database) | V | open | Task C, Risk 4 | Confirm Risk 2 first (D-039) |
@@ -38,6 +38,9 @@ Labels: V verified, O owner-reported, A assumed, B blocked.
 | R-28 | The secret scan is a safety net, not proof. It misses common forms: a short, guessable value after `password:`, `db_password=`, `DB_PASSWD=` or `SECRET_KEY=`; any value after `DB_PWD=`, in a sentence or in a table cell; an unquoted value that starts with `<`, `(`, `[`, `%` or a backtick, or has a quote among its first characters; a value that is added in a merge commit and removed later. The list is not complete | V | open | Accepted for now (D-038); reviewers read every diff for credentials; widen the rules in a later task | No |
 | R-29 | A container created before `47cfef5` keeps its old port binding until it is recreated, and its volume keeps the old password until it is changed in PostgreSQL | V | open | Recreate or rebind with the owner's approval; the production server is a separate Phase 0 criterion | Approval to touch existing containers |
 | R-30 | Agents ran the tests on the owner's machine instead of in the isolated containers, three times by the owner's count. There, only the guard inside the test process protects the network and the local database; once, two connection attempts left the machine, to an address reserved for documentation | V / O | open | Permission rule that denies direct pytest, proposed to the owner (D-040). `test_there_is_no_route_even_without_the_guard` should also check that it is inside the container, not only `CI=true` | Approve the rule |
+| R-31 | The code on `main` since `6287c8f` needs revision `0002`. On a database from before Alembic the market overview (with the rate in the header), the health check, the shipment pages and the crawler fail; seen in the code, not tried | V | open | Do not run this code on an existing database before the adoption script (D-041) | Approve the script |
+| R-32 | A shipment can be finalized with a fresh rate and an old market price. The age is shown and stored, but nothing limits it; market prices in the local database are from 2026-08-16 | V | open | Owner decides whether market prices get an age limit too | Decide |
+| R-33 | Two people who edit the same draft: the last one wins without a warning, and a copy loaded less than 60 seconds ago counts as current | V | open | Version check on saving, with the login in Phase 4 | No |
 
 ## Resolved debt
 
@@ -53,3 +56,9 @@ Items that left `CLAUDE.md` section 10, with the check that keeps them resolved.
 | Tests can call the exchange-rate API | `tests/test_network_guard.py`, `frontend/src/test/networkGuard.test.ts` | PR #3, `0642e5f` |
 | Direct run of `crawler/test_infrastructure.py` bypasses the guards | `tests/test_database_guard.py` | PR #6, `b7c7f46` |
 | Schema created by `create_all` and raw SQL files; models incomplete | `tests/test_migrations.py`, `tests/test_config_safety.py` | PR #5, `1bf88a1` |
+| Rate treated as Rial; USD prices and landed cost wrong by a factor of 10 | `tests/test_shipment_calculator.py`, `tests/test_monitor_modules.py` | PR #8, `d0d0239` |
+| USD and USDT treated as equal without a stated assumption | `test_response_has_the_types_of_the_contract` | PR #8, `d0d0239` |
+| Source and time of the rate lost; hard-coded estimate | `tests/test_exchange_rate_service.py` | PR #8, `d0d0239` |
+| Finalized shipment recalculated on every read | `test_finalized_result_never_changes` | PR #8, `d0d0239` |
+| Shipment margin was markup | `tests/test_shipment_calculator.py` | PR #8, `d0d0239` |
+| Floats in the money code of rates and shipments | `test_no_float_in_money_code` | PR #8, `d0d0239` |
