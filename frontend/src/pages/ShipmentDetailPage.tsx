@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useShipment } from '../hooks/useShipments';
 import { shipmentsApi } from '../api/shipments';
+import { RateChoice } from '../components/shipments/RateChoice';
 import { useToast } from '../hooks/useToast';
 import { apiErrorMessage } from '../utils/error';
 import { Card } from '../components/ui/Card';
@@ -11,19 +12,34 @@ import { Badge } from '../components/ui/Badge';
 import { ErrorState } from '../components/ui/ErrorState';
 import { Spinner } from '../components/ui/Loading';
 import { ConfirmModal } from '../components/ui';
-import { formatNumber, formatDate } from '../utils/format';
+import { TimeWithAge } from '../components/ui/TimeWithAge';
+import { CONVERSION_BASIS_LABELS, RATE_SOURCE_LABELS, REFUSALS, finalizeErrorMessage } from '../utils/exchangeRate';
+import { formatNumber, formatDate, formatPercent } from '../utils/format';
 import { COST_TYPE_LABELS } from '../utils/shipmentCosts';
-import type { ShipmentItemResult } from '../api/shipments';
+import type { FinalizeInput, ShipmentItemResult, ShipmentRate } from '../api/shipments';
 
-function marginBadge(pct: number | null) {
-  if (pct == null) return <Badge variant="neutral">بدون داده</Badge>;
-  const sign = pct > 0 ? '+' : '';
-  const variant = pct > 0 ? 'success' : 'danger';
+/** Both measures of one scenario: gross margin = (P - C) / P, markup = (P - C) / C. */
+function Scenario({ grossMargin, markup }: { grossMargin: number | null; markup: number | null }) {
+  if (grossMargin == null || markup == null) return <Badge variant="neutral">بدون داده</Badge>;
+  const variant = grossMargin > 0 ? 'success' : 'danger';
   return (
-    <Badge variant={variant}>
-      {sign}
-      {pct.toFixed(1)}٪
-    </Badge>
+    <div className="flex flex-col items-start gap-1">
+      <Badge variant={variant}>حاشیه ناخالص <span dir="ltr">{formatPercent(grossMargin)}</span></Badge>
+      <Badge variant={variant}>سود روی هزینه <span dir="ltr">{formatPercent(markup)}</span></Badge>
+    </div>
+  );
+}
+
+function RateDetails({ rate }: { rate: ShipmentRate }) {
+  const spread = rate.spread_toman_per_usd;
+  return (
+    <ul className="mt-2 space-y-0.5 text-xs text-slate-500">
+      <li>منبع: {RATE_SOURCE_LABELS[rate.rate_source]}</li>
+      <li>زمان نرخ: <TimeWithAge at={rate.rate_at} /></li>
+      {rate.rate_entered_by && <li>ثبت‌کننده: {rate.rate_entered_by} (هویت تأیید نشده)</li>}
+      <li>مبنای تبدیل: {CONVERSION_BASIS_LABELS[rate.conversion_basis]}</li>
+      <li>اسپرد: {spread == null ? 'ندارد' : `${formatNumber(spread)} تومان به ازای هر دلار`}</li>
+    </ul>
   );
 }
 
@@ -49,8 +65,9 @@ function ItemRow({ item, onClick }: { item: ShipmentItemResult; onClick: () => v
       <td className="px-4 py-3 text-slate-700" dir="ltr">{item.landed_cost_per_unit_toman != null ? formatNumber(item.landed_cost_per_unit_toman) : '—'}</td>
       <td className="px-4 py-3 text-slate-700" dir="ltr">{item.market_min_toman != null ? formatNumber(item.market_min_toman) : '—'}</td>
       <td className="px-4 py-3 text-slate-700" dir="ltr">{item.market_median_toman != null ? formatNumber(item.market_median_toman) : '—'}</td>
-      <td className="px-4 py-3">{marginBadge(item.margin_vs_min_pct)}</td>
-      <td className="px-4 py-3">{marginBadge(item.margin_vs_median_pct)}</td>
+      <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap"><TimeWithAge at={item.market_fetched_at} /></td>
+      <td className="px-4 py-3"><Scenario grossMargin={item.gross_margin_at_market_min_pct} markup={item.markup_at_market_min_pct} /></td>
+      <td className="px-4 py-3"><Scenario grossMargin={item.gross_margin_at_market_median_pct} markup={item.markup_at_market_median_pct} /></td>
       <td className="px-4 py-3">{profitBadge(item.is_profitable)}</td>
     </tr>
   );
@@ -65,18 +82,27 @@ export function ShipmentDetailPage() {
 
   const [deleteOpen, setDeleteOpen] = useState(false);
 
-  const { data: shipment, isLoading, error, refetch } = useShipment(shipmentId);
+  const [manualChosen, setManualChosen] = useState(false);
+  const [manualRate, setManualRate] = useState<number | null>(null);
+  const [enteredBy, setEnteredBy] = useState('');
+
+  const automaticQuery = useShipment(shipmentId);
+  const { data: shipment, isLoading, error, refetch } = automaticQuery;
+  const isDraft = shipment?.status === 'draft';
+  const isManual = isDraft && manualChosen;
+  const manualQuery = useShipment(isManual && manualRate ? shipmentId : null, manualRate);
+  // What the page shows, always at the chosen rate; finalizing sends the rate of this result.
+  const shown = isManual ? manualQuery : automaticQuery;
+  const result = shown.data;
 
   const finalizeMutation = useMutation({
-    mutationFn: (shipId: number) => shipmentsApi.finalize(shipId),
-    onSuccess: () => {
+    mutationFn: (body: FinalizeInput) => shipmentsApi.finalize(shipmentId as number, body),
+    onSuccess: (finalized) => {
       toast.success('محموله با موفقیت نهایی شد');
-      queryClient.invalidateQueries({ queryKey: ['shipment', shipmentId] });
+      queryClient.setQueryData(['shipment', shipmentId, null], finalized);
       queryClient.invalidateQueries({ queryKey: ['shipments'] });
     },
-    onError: (err: unknown) => {
-      toast.error(apiErrorMessage(err, 'خطا در نهایی‌سازی محموله'));
-    },
+    onError: () => queryClient.invalidateQueries({ queryKey: ['shipment', shipmentId] }),
   });
 
   const deleteMutation = useMutation({
@@ -97,8 +123,12 @@ export function ShipmentDetailPage() {
   };
 
   const handleFinalize = () => {
-    if (!shipment) return;
-    finalizeMutation.mutate(shipment.id);
+    const rate = result?.rate;
+    if (rate?.rate_source === 'manual') {
+      finalizeMutation.mutate({ rate_source: 'manual', rate_toman_per_usd: rate.rate_toman_per_usd, entered_by: enteredBy.trim() });
+    } else if (rate?.rate_toman_per_usdt) {
+      finalizeMutation.mutate({ rate_source: 'automatic', rate_toman_per_usdt: rate.rate_toman_per_usdt });
+    }
   };
 
   const handleDeleteConfirm = () => {
@@ -122,7 +152,13 @@ export function ShipmentDetailPage() {
     );
   }
 
-  const isDraft = shipment.status === 'draft';
+  let blocked: string | null = null;
+  if (shipment.total_value_usd === 0) blocked = REFUSALS.no_purchase_value;
+  else if (isManual && !result) blocked = 'برای نهایی‌سازی، ابتدا نتیجه را با نرخ دستی ببینید.';
+  else if (isManual && !enteredBy.trim()) blocked = 'برای نهایی‌سازی، نام ثبت‌کننده را وارد کنید.';
+  else if (!isManual && !shipment.automatic_rate) blocked = REFUSALS.rate_missing;
+  else if (!isManual && shipment.automatic_rate?.is_stale) blocked = REFUSALS.rate_stale;
+  const refusal = finalizeMutation.isError ? finalizeErrorMessage(finalizeMutation.error) : null;
 
   return (
     <div>
@@ -141,17 +177,13 @@ export function ShipmentDetailPage() {
             <Badge variant={isDraft ? 'warning' : 'success'}>
               {isDraft ? 'پیش‌نویس' : 'نهایی شده'}
             </Badge>
-            {shipment.dollar_rate != null && (
-              <span dir="ltr">نرخ دلار: {formatNumber(shipment.dollar_rate)}</span>
-            )}
             <span>تاریخ ایجاد: {formatDate(shipment.created_at)}</span>
             {shipment.finalized_at && <span>نهایی: {formatDate(shipment.finalized_at)}</span>}
           </div>
-          {shipment.message && <p className="text-xs text-slate-400 mt-2">{shipment.message}</p>}
         </div>
 
         {isDraft && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => navigate(`/shipments/${shipment.id}/edit`)}
               className="px-4 py-2 border border-indigo-600 text-indigo-600 hover:bg-indigo-50 rounded-lg text-sm font-medium transition-colors"
@@ -160,7 +192,7 @@ export function ShipmentDetailPage() {
             </button>
             <button
               onClick={handleFinalize}
-              disabled={finalizeMutation.isPending}
+              disabled={finalizeMutation.isPending || shown.isFetching || blocked != null}
               className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {finalizeMutation.isPending ? 'در حال نهایی‌سازی...' : 'نهایی‌سازی'}
@@ -176,6 +208,32 @@ export function ShipmentDetailPage() {
         )}
       </div>
 
+      {isDraft && (
+        <>
+          {refusal && (
+            <p role="alert" className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">{refusal}</p>
+          )}
+          {blocked && blocked !== refusal && <p className="mb-4 text-sm text-amber-700">{blocked}</p>}
+          <RateChoice
+            automatic={shipment.automatic_rate}
+            isManual={isManual}
+            onChoose={(manual) => {
+              setManualChosen(manual);
+              setManualRate(null);
+              finalizeMutation.reset();
+            }}
+            onManualRate={setManualRate}
+            enteredBy={enteredBy}
+            onEnteredBy={setEnteredBy}
+          />
+        </>
+      )}
+      {shipment.result_status === 'no_stored_result' && (
+        <p className="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-800">
+          این محموله پیش از ذخیره‌شدن نتیجه‌ها نهایی شده است و نتیجه‌ی ذخیره‌شده ندارد. فقط فاکتور و هزینه‌های دلاری آن نمایش داده می‌شود.
+        </p>
+      )}
+
       {/* Summary cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <Card>
@@ -187,10 +245,9 @@ export function ShipmentDetailPage() {
           <p className="text-2xl font-bold text-slate-800" dir="ltr">${formatNumber(shipment.total_costs_usd)}</p>
         </Card>
         <Card>
-          <p className="text-sm text-slate-500">نرخ دلار (ریال)</p>
-          <p className="text-2xl font-bold text-slate-800" dir="ltr">
-            {shipment.dollar_rate != null ? formatNumber(shipment.dollar_rate) : '—'}
-          </p>
+          <p className="text-sm text-slate-500">نرخ این نتیجه (تومان به ازای هر دلار)</p>
+          <p className="text-2xl font-bold text-slate-800" dir="ltr">{formatNumber(result?.rate?.rate_toman_per_usd)}</p>
+          {result?.rate && <RateDetails rate={result.rate} />}
         </Card>
         <Card>
           <p className="text-sm text-slate-500">تعداد اقلام</p>
@@ -201,6 +258,12 @@ export function ShipmentDetailPage() {
       {/* Results table */}
       <Card className="mb-6" padding="sm">
         <h2 className="text-lg font-semibold text-slate-800 px-4 pt-4 mb-2">نتایج محاسبه</h2>
+        {!result && (
+          <div className="px-4 pb-4 text-sm text-slate-500">
+            {shown.error ? <ErrorState message="خطا در محاسبه با نرخ دستی" onRetry={() => shown.refetch()} />
+              : manualRate ? <Spinner /> : 'برای دیدن نتیجه، نرخ دستی را وارد کنید.'}
+          </div>
+        )}
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead className="bg-slate-50">
@@ -210,16 +273,17 @@ export function ShipmentDetailPage() {
                 <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">خرید ($)</th>
                 <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">تسهیم ($)</th>
                 <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">تمام‌شده ($)</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">تمام‌شده (ریال)</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">کمینه بازار</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">میانه بازار</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">حاشیه (کمینه)</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">حاشیه (میانه)</th>
+                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">تمام‌شده (تومان)</th>
+                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">کمینه بازار (تومان)</th>
+                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">میانه بازار (تومان)</th>
+                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">زمان قیمت بازار</th>
+                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">فروش به کمینه بازار</th>
+                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">فروش به میانه بازار</th>
                 <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">وضعیت</th>
               </tr>
             </thead>
             <tbody>
-              {shipment.items.map((item) => (
+              {result?.items.map((item) => (
                 <ItemRow
                   key={item.id}
                   item={item}

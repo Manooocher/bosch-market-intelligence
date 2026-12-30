@@ -14,7 +14,7 @@ import { formatPrice } from '../../utils/format';
 
 interface PriceDistributionProps {
   sellers: Seller[];
-  /** Nabkade price in Rial (for the reference line). Null hides the line. */
+  /** Nabkade price in Toman (for the reference line). Null hides the line. */
   nabkadePriceRial: number | null;
   /** Optional height for the chart container. */
   height?: number;
@@ -68,7 +68,7 @@ export function PriceDistribution({
           width={90}
         />
         <Tooltip
-          formatter={(value) => [`${formatPrice(Number(value))} ریال`, 'قیمت']}
+          formatter={(value) => [`${formatPrice(Number(value))} تومان`, 'قیمت']}
           labelStyle={{ color: '#1e293b', fontWeight: 600 }}
           contentStyle={{
             direction: 'rtl',

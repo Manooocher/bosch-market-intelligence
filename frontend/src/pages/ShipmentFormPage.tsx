@@ -131,7 +131,7 @@ export function ShipmentFormPage() {
   }, [isEdit, existing, reset]);
 
   const saveMutation = useMutation({
-    mutationFn: async ({ values, finalize }: { values: ShipmentFormValues; finalize: boolean }) => {
+    mutationFn: (values: ShipmentFormValues) => {
       const payload: ShipmentCreateInput = {
         name: values.name.trim(),
         notes: values.notes?.trim() || null,
@@ -149,17 +149,12 @@ export function ShipmentFormPage() {
             amount_usd: Number(c.amount_usd) || 0,
           })),
       };
-      const created = isEdit
-        ? await shipmentsApi.update(shipmentId as number, payload)
-        : await shipmentsApi.create(payload);
-      if (finalize && created.id) {
-        await shipmentsApi.finalize(created.id);
-      }
-      return created;
+      return isEdit ? shipmentsApi.update(shipmentId as number, payload) : shipmentsApi.create(payload);
     },
     onSuccess: (created) => {
       toast.success(isEdit ? 'محموله با موفقیت به‌روزرسانی شد' : 'محموله با موفقیت ایجاد شد');
       queryClient.invalidateQueries({ queryKey: ['shipments'] });
+      queryClient.invalidateQueries({ queryKey: ['shipment', created.id] }); // the result was calculated for the old items
       navigate(`/shipments/${created.id}`);
     },
     onError: (err: unknown) => {
@@ -167,10 +162,8 @@ export function ShipmentFormPage() {
     },
   });
 
-  // Two submit paths — save-as-draft, or save-and-finalize — both run the same
-  // validation first via handleSubmit, then pass a `finalize` flag to the mutation.
-  const submit = handleSubmit((values) => saveMutation.mutate({ values, finalize: false }));
-  const submitAndFinalize = handleSubmit((values) => saveMutation.mutate({ values, finalize: true }));
+  // Finalizing cannot be undone, so it is only on the shipment page, where the user sees the result first.
+  const submit = handleSubmit((values) => saveMutation.mutate(values));
 
   if (isEdit && loadingExisting) {
     return (
@@ -480,14 +473,6 @@ export function ShipmentFormPage() {
           className="px-5 py-2.5 bg-white border border-indigo-600 text-indigo-600 hover:bg-indigo-50 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
         >
           {saveMutation.isPending ? 'در حال ذخیره...' : 'ذخیره پیش‌نویس'}
-        </button>
-        <button
-          type="button"
-          onClick={() => void submitAndFinalize()}
-          disabled={saveMutation.isPending}
-          className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
-        >
-          {saveMutation.isPending ? 'در حال ذخیره...' : 'ذخیره و نهایی‌سازی'}
         </button>
         <button
           type="button"

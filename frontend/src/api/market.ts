@@ -9,7 +9,6 @@ export const marketApi = {
       products_with_sellers: data.products_with_sellers,
       avg_sellers_per_product: data.avg_sellers_per_product,
       avg_competition_score: data.avg_competition_score,
-      usd_irt_rate: data.usd_irt_rate,
       // Backend exposes the exchange-rate values inside /overview (no
       // /api/exchange-rate endpoint), so we derive a freshness timestamp here.
       last_updated_at: data.last_monitor_run?.finished_at ?? data.usd_irt_updated_at,
@@ -18,13 +17,9 @@ export const marketApi = {
   },
 
   /** Derived from /api/market/overview because no dedicated /api/exchange-rate exists. */
-  getExchangeRate: async (): Promise<ExchangeRate> => {
+  getExchangeRate: async (): Promise<ExchangeRate | null> => {
     const { data } = await apiClient.get<RawMarketOverview>('/api/market/overview');
-    return {
-      rate: data.usd_irt_rate,
-      source: data.usd_irt_source,
-      fetched_at: data.usd_irt_updated_at,
-    };
+    return data.exchange_rate;
   },
 
   getHealth: async (): Promise<RawHealth> => {

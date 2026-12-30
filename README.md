@@ -114,9 +114,9 @@ Alembic manages the schema (`db/migrations/`). Starting the API, the crawler or 
 alembic upgrade head
 ```
 
-**Adopt an existing database.** A database from before Alembic keeps working as it is; `alembic upgrade` refuses it and changes nothing. Do not run `alembic upgrade` or `alembic stamp` on it by hand. Recording a version needs a backup and a comparison of the structure first: they will come as a separate, reviewed script that the project owner approves.
+**Adopt an existing database.** The code needs revision `0002`, so it does not work with a database from before Alembic until that database is adopted. `alembic upgrade` refuses it and changes nothing. Do not run `alembic upgrade` or `alembic stamp` on it by hand. Recording a version needs a backup and a comparison of the structure first: they will come as a separate, reviewed script that the project owner approves.
 
-`alembic downgrade` below `0001` is refused, because it would drop all data.
+`alembic downgrade` below `0001` is refused, because it would drop all data. A downgrade of `0002` is refused as soon as it holds a stored shipment result or the rate of a crawler run.
 
 ## Quick Start
 

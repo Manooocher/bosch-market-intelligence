@@ -13,10 +13,11 @@ export function useShipments() {
   });
 }
 
-export function useShipment(id: number | null) {
+/** With a manual rate (Toman per USD) a draft is calculated at that rate. Each rate has its own cache entry. */
+export function useShipment(id: number | null, manualRate: number | null = null) {
   return useQuery({
-    queryKey: ['shipment', id],
-    queryFn: () => shipmentsApi.get(id as number),
+    queryKey: ['shipment', id, manualRate],
+    queryFn: () => shipmentsApi.get(id as number, manualRate),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
     enabled: id != null && id > 0,
